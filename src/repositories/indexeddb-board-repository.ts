@@ -48,20 +48,17 @@ export class IndexedDbBoardRepository implements BoardRepository {
   async list(): Promise<BoardSummary[]> {
     return withDatabase("read", async (db) => {
       const stored = await db.getAllFromIndex("boards", "by-updated");
-      const seen = new Set<string>();
-      const summaries = stored.reverse().flatMap((raw) => {
+      return stored.reverse().flatMap((raw) => {
         const id = field(raw, "id") ?? "unknown"; const stateId = field(raw, "stateId");
         const cached = this.summaries.get(id);
-        if (cached && stateId !== null && stateId !== NO_STATE_ID && cached.stateId === stateId) { seen.add(id); return [cached.summary]; }
+        if (cached && stateId !== null && stateId !== NO_STATE_ID && cached.stateId === stateId) return [cached.summary];
         const result = loadBoardDocument(id, raw);
         if (result.kind !== "ready") return [];
         const board = result.board;
         const summary: BoardSummary = { id: board.id, name: board.name, createdAt: board.createdAt, updatedAt: board.updatedAt, elementCount: board.elementIds.length };
-        if (stateId !== null && stateId !== NO_STATE_ID) { this.summaries.set(id, { stateId, summary }); seen.add(id); }
+        if (stateId !== null && stateId !== NO_STATE_ID) this.summaries.set(id, { stateId, summary });
         return [summary];
       });
-      for (const id of this.summaries.keys()) if (!seen.has(id)) this.summaries.delete(id);
-      return summaries;
     });
   }
 }

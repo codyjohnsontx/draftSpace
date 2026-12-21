@@ -38,12 +38,13 @@ function updatedSummary(updatedAt: string) {
 export function BoardSwitcher({ controller }: { controller: PersistenceController }) {
   const listed = usePersistenceStore((state) => state.boards);
   const openBoard = useBoardStore((state) => state.board);
+  const readOnly = usePersistenceStore((state) => state.boardAccess === "read-only");
   const openBoardId = openBoard?.id ?? null;
   // The list is read from storage on focus and on a switch, so its row for the board on screen
-  // would go on naming it as it was then. That row speaks for the live document instead.
-  const boards = useMemo(() => listed.map((board) => board.id === openBoard?.id
+  // would go on naming it as it was then. In a tab that can edit, that row speaks for the live document instead.
+  const boards = useMemo(() => listed.map((board) => !readOnly && board.id === openBoard?.id
     ? { ...board, name: openBoard.name, updatedAt: openBoard.updatedAt, elementCount: openBoard.elementIds.length }
-    : board), [listed, openBoard]);
+    : board), [listed, openBoard, readOnly]);
   const [open, setOpen] = useState(false);
   // A pick can leave the board that is open on screen: the picked one stopped being readable
   // between this list being built and the click, the open one has work storage would not take, the

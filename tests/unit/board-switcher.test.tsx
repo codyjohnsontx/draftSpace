@@ -15,7 +15,7 @@ const other = summary("recovered", "Recovered copy", 4);
 
 beforeEach(() => {
   useBoardStore.getState().setBoard(open);
-  usePersistenceStore.setState({ boards: [summary(open.id, open.name), other] });
+  usePersistenceStore.setState({ boardAccess: "owner", boards: [summary(open.id, open.name), other] });
 });
 
 describe("board switcher", () => {
@@ -42,6 +42,17 @@ describe("board switcher", () => {
     act(() => useBoardStore.getState().updateBoard({ name: "Billing architecture" }, "Rename board"));
     fireEvent.click(screen.getByRole("button", { name: "Open a board" }));
     expect(screen.getByRole("menuitemradio", { name: /Billing architecture/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("menuitemradio", { name: /Payments architecture/ })).not.toBeInTheDocument();
+  });
+
+  it("names the open board as storage last had it in a read-only tab", () => {
+    usePersistenceStore.setState({ boardAccess: "read-only", boards: [{ ...summary(open.id, "Billing architecture", 3), updatedAt: "2027-03-04T10:00:00.000Z" }, other] });
+    render(<BoardSwitcher controller={controller()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open a board" }));
+    const row = screen.getByRole("menuitemradio", { name: /Billing architecture/ });
+    expect(row).toHaveAttribute("aria-checked", "true");
+    expect(row).toHaveTextContent("3 elements");
+    expect(row).toHaveTextContent(new Date("2027-03-04T10:00:00.000Z").toLocaleString(undefined, { month: "short", day: "numeric" }));
     expect(screen.queryByRole("menuitemradio", { name: /Payments architecture/ })).not.toBeInTheDocument();
   });
 
