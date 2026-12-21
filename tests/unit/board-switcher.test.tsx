@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BoardSwitcher } from "@/components/app-shell/board-switcher";
 import { createBoard } from "@/core/board/factory";
 import type { BoardSummary } from "@/core/board/types";
@@ -35,6 +35,14 @@ describe("board switcher", () => {
     expect(screen.getByRole("menuitemradio", { name: /Payments architecture/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("menuitemradio", { name: /Recovered copy/ })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("menuitemradio", { name: /Recovered copy/ })).toHaveTextContent("4 elements");
+  });
+
+  it("names the open board as it is now, not as the list last read it", () => {
+    render(<BoardSwitcher controller={controller()} />);
+    act(() => useBoardStore.getState().updateBoard({ name: "Billing architecture" }, "Rename board"));
+    fireEvent.click(screen.getByRole("button", { name: "Open a board" }));
+    expect(screen.getByRole("menuitemradio", { name: /Billing architecture/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("menuitemradio", { name: /Payments architecture/ })).not.toBeInTheDocument();
   });
 
   it("opens the board that is picked and closes the menu", async () => {
