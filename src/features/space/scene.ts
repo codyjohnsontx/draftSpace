@@ -11,6 +11,10 @@ export const TIER_HEIGHT = 3;
 const BACKGROUND = 0xf4f0e6;
 const ACCENT = 0xb85f3f;
 
+/** World units across the grid and each tier slab, which are kept centred on the board's content. */
+const GROUND_SIZE = 400;
+const GRID_CELL = 2;
+
 const S = SPACE_UNIT_SCALE;
 export const boardToWorld = (point: Point, layer: number): THREE.Vector3 => new THREE.Vector3(point.x * S, layer * TIER_HEIGHT, point.y * S);
 export const worldToBoard = (world: THREE.Vector3): Point => ({ x: world.x / S, y: world.z / S });
@@ -75,7 +79,8 @@ export function placeSpaceCamera(camera: THREE.OrthographicCamera, view: SpaceVi
  * azimuth it is given. The camera otherwise looks at the world origin whatever the board holds,
  * so a board drawn anywhere else opens in a corner or off screen entirely. It only ever zooms
  * out to fit: a single shape is centred at the opening zoom, not blown up to fill the window.
- * An empty board has nothing to fit and gets the view back unchanged.
+ * A board with nothing drawn on it goes back to the origin at the opening zoom, wherever the
+ * camera was left by the board before it.
  */
 export function fitViewToContent(elements: Iterable<FitElement>, size: { width: number; height: number }, view: SpaceView): SpaceView {
   const { right, up, cosT } = screenAxes(view);
@@ -95,7 +100,10 @@ export function fitViewToContent(elements: Iterable<FitElement>, size: { width: 
       }
     }
   }
-  if (minX === Infinity) return { ...view };
+  if (minX === Infinity) {
+    const { targetX, targetZ, pixelsPerUnit } = DEFAULT_SPACE_VIEW;
+    return { ...view, targetX, targetZ, pixelsPerUnit };
+  }
 
   // A canvas too small for the margins gives them up rather than fitting into nothing.
   const roomy = size.width > (FIT_MARGIN.left + FIT_MARGIN.right) * 2 && size.height > (FIT_MARGIN.top + FIT_MARGIN.bottom) * 2;
@@ -114,6 +122,16 @@ export function fitViewToContent(elements: Iterable<FitElement>, size: { width: 
   const depth = -along / cosT;
   const sinA = Math.sin(view.azimuth), cosA = Math.cos(view.azimuth);
   return { ...view, pixelsPerUnit, targetX: across * cosA + depth * sinA, targetZ: -across * sinA + depth * cosA };
+}
+
+/**
+ * The camera target after the ground is dragged by this many screen pixels, right and down. The
+ * tilt foreshortens the ground up the screen, so a vertical pixel covers more of it than a
+ * horizontal one. The azimuth is not taken into account: the pan follows the board's axes.
+ */
+export function panTarget(view: SpaceView, dx: number, dy: number): Pick<SpaceView, "targetX" | "targetZ"> {
+  const { cosT } = screenAxes(view);
+  return { targetX: view.targetX - dx / view.pixelsPerUnit, targetZ: view.targetZ - dy / view.pixelsPerUnit / cosT };
 }
 
 export type PickResult =
@@ -170,7 +188,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement, options: { onViewCha
   sun.position.set(-40, 70, 30);
   scene.add(hemisphere, sun);
 
-  const grid = new THREE.GridHelper(400, 200, 0xded5c4, 0xe9e2d3);
+  const grid = new THREE.GridHelper(GROUND_SIZE, GROUND_SIZE / GRID_CELL, 0xded5c4, 0xe9e2d3);
   (grid.material as THREE.Material).transparent = true;
   (grid.material as THREE.Material).opacity = 0.4;
   grid.position.y = -0.02;
@@ -349,17 +367,24 @@ export function createSpaceScene(canvas: HTMLCanvasElement, options: { onViewCha
   function syncTiers(board: BoardDocument): void {
     tiersGroup.clear();
     const layers = new Set<number>();
+    const content = new THREE.Box2();
     for (const id of board.elementIds) {
       const element = board.elements[id];
-      if (element && !element.hidden && element.layer > 0) layers.add(element.layer);
+      if (!element || element.hidden) continue;
+      content.expandByPoint(new THREE.Vector2(element.x * S, element.y * S));
+      content.expandByPoint(new THREE.Vector2((element.x + element.width) * S, (element.y + element.height) * S));
+      if (element.layer > 0) layers.add(element.layer);
     }
+    const centre = content.getCenter(new THREE.Vector2());
+    grid.position.x = Math.round(centre.x / GRID_CELL) * GRID_CELL;
+    grid.position.z = Math.round(centre.y / GRID_CELL) * GRID_CELL;
     for (const layer of layers) {
       const slab = new THREE.Mesh(
-        new THREE.PlaneGeometry(400, 400),
+        new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
         new THREE.MeshBasicMaterial({ color: 0xe4dbc8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
       );
       slab.rotation.x = -Math.PI / 2;
-      slab.position.y = layer * TIER_HEIGHT - 0.05;
+      slab.position.set(centre.x, layer * TIER_HEIGHT - 0.05, centre.y);
       tiersGroup.add(slab);
     }
     tiersGroup.visible = view.tilt > TIER_TILT_THRESHOLD;

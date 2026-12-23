@@ -6,7 +6,7 @@ import { useBoardStore } from "@/stores/board-store";
 import { useSessionStore } from "@/stores/session-store";
 import { snapValue } from "@/core/geometry/snapping";
 import { canEditBoard, useCanEditBoard } from "@/hooks/use-can-edit-board";
-import { createSpaceScene, worldToBoard, PIXELS_PER_UNIT_RANGE, TIER_HEIGHT, type SpaceScene } from "@/features/space/scene";
+import { createSpaceScene, panTarget, worldToBoard, PIXELS_PER_UNIT_RANGE, TIER_HEIGHT, type SpaceScene } from "@/features/space/scene";
 import type { PortSide } from "@/core/elements/types";
 
 type DragState =
@@ -129,12 +129,8 @@ export function SpaceView() {
       return;
     }
     if (drag.mode === "pan") {
-      const view = scene.getView();
-      const perPixel = 1 / view.pixelsPerUnit;
-      scene.setView({
-        targetX: drag.targetX - (event.clientX - drag.startX) * perPixel,
-        targetZ: drag.targetZ - (event.clientY - drag.startY) * perPixel,
-      });
+      const start = { ...scene.getView(), targetX: drag.targetX, targetZ: drag.targetZ };
+      scene.setView(panTarget(start, event.clientX - drag.startX, event.clientY - drag.startY));
       return;
     }
     if (drag.mode === "connect") {
@@ -204,8 +200,7 @@ export function SpaceView() {
         scene.setView({ pixelsPerUnit: Math.min(PIXELS_PER_UNIT_RANGE.max, Math.max(PIXELS_PER_UNIT_RANGE.min, view.pixelsPerUnit * (event.deltaY > 0 ? 0.92 : 1.08))) });
         return;
       }
-      const perPixel = 1 / view.pixelsPerUnit;
-      scene.setView({ targetX: view.targetX + event.deltaX * perPixel, targetZ: view.targetZ + event.deltaY * perPixel });
+      scene.setView(panTarget(view, -event.deltaX, -event.deltaY));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);

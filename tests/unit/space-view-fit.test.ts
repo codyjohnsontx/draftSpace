@@ -46,6 +46,14 @@ describe("the view the 3D space opens in", () => {
     expect(fitViewToContent([hidden], LAPTOP, { ...DEFAULT_SPACE_VIEW })).toEqual(DEFAULT_SPACE_VIEW);
   });
 
+  it("takes a camera left on another board back to the origin when there is nothing to frame", () => {
+    const moved = { tilt: 0.9, azimuth: 0.8, targetX: 190, targetZ: 130, pixelsPerUnit: 9 };
+    const hidden = { ...box(9000, 9000, 200, 120), hidden: true };
+    for (const nothing of [[], [hidden]]) {
+      expect(fitViewToContent(nothing, LAPTOP, moved)).toEqual({ tilt: 0.9, azimuth: 0.8, targetX: 0, targetZ: 0, pixelsPerUnit: 22 });
+    }
+  });
+
   it("centres a single shape without zooming in on it", () => {
     const only = [box(300, 300, 200, 120)];
     const view = fitViewToContent(only, LAPTOP, { ...DEFAULT_SPACE_VIEW });
