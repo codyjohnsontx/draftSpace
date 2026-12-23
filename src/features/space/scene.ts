@@ -11,6 +11,10 @@ export const TIER_HEIGHT = 3;
 const BACKGROUND = 0xf4f0e6;
 const ACCENT = 0xb85f3f;
 
+/** World units across the grid and each tier slab, which are kept centred on the board's content. */
+const GROUND_SIZE = 400;
+const GRID_CELL = 2;
+
 const S = SPACE_UNIT_SCALE;
 export const boardToWorld = (point: Point, layer: number): THREE.Vector3 => new THREE.Vector3(point.x * S, layer * TIER_HEIGHT, point.y * S);
 export const worldToBoard = (world: THREE.Vector3): Point => ({ x: world.x / S, y: world.z / S });
@@ -27,6 +31,113 @@ type ConnectorRecord = { mesh: THREE.Mesh; key: string };
 
 export type SpaceView = { tilt: number; azimuth: number; targetX: number; targetZ: number; pixelsPerUnit: number };
 
+/** Radians off vertical past which the tier slabs are drawn. Below it the view is a flat plan. */
+export const TIER_TILT_THRESHOLD = 0.3;
+/** How far the camera may be tilted off vertical, in radians. */
+export const TILT_RANGE = { min: 0.08, max: 1.15 } as const;
+/** How far the view may be zoomed, in screen pixels per world unit. */
+export const PIXELS_PER_UNIT_RANGE = { min: 6, max: 80 } as const;
+/**
+ * The view a board opens in. The tilt is past the tier threshold on purpose: the tiers are what
+ * this view is for, and a first frame that hides them shows a flat copy of the 2D canvas.
+ */
+export const DEFAULT_SPACE_VIEW: Readonly<SpaceView> = { tilt: 0.65, azimuth: 0, targetX: 0, targetZ: 0, pixelsPerUnit: 22 };
+/** Screen pixels the fitted content keeps clear: the top bar above, the hint below, air at the sides. */
+export const FIT_MARGIN = { top: 96, right: 48, bottom: 72, left: 48 } as const;
+
+type FitElement = Pick<CanvasElement, "x" | "y" | "width" | "height" | "rotation" | "layer" | "nodeKind" | "hidden">;
+
+/** The camera's screen axes in world space: x to the right, y up the screen. */
+function screenAxes(view: Pick<SpaceView, "tilt" | "azimuth">) {
+  const tilt = THREE.MathUtils.clamp(view.tilt, TILT_RANGE.min, TILT_RANGE.max);
+  const sinA = Math.sin(view.azimuth), cosA = Math.cos(view.azimuth);
+  const sinT = Math.sin(tilt), cosT = Math.cos(tilt);
+  return { right: new THREE.Vector3(cosA, 0, -sinA), up: new THREE.Vector3(-sinA * cosT, sinT, -cosA * cosT), cosT };
+}
+
+/** Puts the camera where `view` says, for a canvas of this size in CSS pixels. */
+export function placeSpaceCamera(camera: THREE.OrthographicCamera, view: SpaceView, size: { width: number; height: number }): void {
+  const distance = 220;
+  const tilt = THREE.MathUtils.clamp(view.tilt, TILT_RANGE.min, TILT_RANGE.max);
+  const target = new THREE.Vector3(view.targetX, 0, view.targetZ);
+  camera.position.set(
+    target.x + distance * Math.sin(tilt) * Math.sin(view.azimuth),
+    target.y + distance * Math.cos(tilt),
+    target.z + distance * Math.sin(tilt) * Math.cos(view.azimuth),
+  );
+  camera.up.set(0, 1, 0);
+  camera.lookAt(target);
+  camera.left = -size.width / 2 / view.pixelsPerUnit;
+  camera.right = size.width / 2 / view.pixelsPerUnit;
+  camera.top = size.height / 2 / view.pixelsPerUnit;
+  camera.bottom = -size.height / 2 / view.pixelsPerUnit;
+  camera.updateProjectionMatrix();
+}
+
+/**
+ * The view that puts everything drawn on the board inside the canvas, keeping the tilt and
+ * azimuth it is given. The camera otherwise looks at the world origin whatever the board holds,
+ * so a board drawn anywhere else opens in a corner or off screen entirely. It only ever zooms
+ * out to fit: a single shape is centred at the opening zoom, not blown up to fill the window.
+ * A board with nothing drawn on it goes back to the origin at the opening zoom, wherever the
+ * camera was left by the board before it.
+ */
+export function fitViewToContent(elements: Iterable<FitElement>, size: { width: number; height: number }, view: SpaceView): SpaceView {
+  const { right, up, cosT } = screenAxes(view);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const corner = new THREE.Vector3();
+  for (const element of elements) {
+    if (element.hidden) continue;
+    const base = element.layer * TIER_HEIGHT;
+    // A node is drawn turned about its centre by its `rotation`, so its corners are too: a long
+    // node turned a quarter reaches far outside the box it is stored in.
+    const centreX = (element.x + element.width / 2) * S, centreZ = (element.y + element.height / 2) * S;
+    const sinR = Math.sin(element.rotation), cosR = Math.cos(element.rotation);
+    for (const dx of [-element.width / 2 * S, element.width / 2 * S]) {
+      for (const dz of [-element.height / 2 * S, element.height / 2 * S]) {
+        for (const y of [base, base + nodeTopHeight(element)]) {
+          corner.set(centreX + dx * cosR - dz * sinR, y, centreZ + dx * sinR + dz * cosR);
+          const across = corner.dot(right), along = corner.dot(up);
+          minX = Math.min(minX, across); maxX = Math.max(maxX, across);
+          minY = Math.min(minY, along); maxY = Math.max(maxY, along);
+        }
+      }
+    }
+  }
+  if (minX === Infinity) {
+    const { targetX, targetZ, pixelsPerUnit } = DEFAULT_SPACE_VIEW;
+    return { ...view, targetX, targetZ, pixelsPerUnit };
+  }
+
+  // A canvas too small for the margins gives them up rather than fitting into nothing.
+  const roomy = size.width > (FIT_MARGIN.left + FIT_MARGIN.right) * 2 && size.height > (FIT_MARGIN.top + FIT_MARGIN.bottom) * 2;
+  const margin = roomy ? FIT_MARGIN : { top: 0, right: 0, bottom: 0, left: 0 };
+  const roomX = size.width - margin.left - margin.right;
+  const roomY = size.height - margin.top - margin.bottom;
+  const pixelsPerUnit = THREE.MathUtils.clamp(
+    Math.min(DEFAULT_SPACE_VIEW.pixelsPerUnit, roomX / Math.max(maxX - minX, 1e-6), roomY / Math.max(maxY - minY, 1e-6)),
+    PIXELS_PER_UNIT_RANGE.min, PIXELS_PER_UNIT_RANGE.max,
+  );
+
+  // The target sits on the ground plane, so solve for the ground point whose projection puts
+  // the middle of the content in the middle of the room the margins leave.
+  const across = (minX + maxX) / 2 - (margin.left - margin.right) / 2 / pixelsPerUnit;
+  const along = (minY + maxY) / 2 + (margin.top - margin.bottom) / 2 / pixelsPerUnit;
+  const depth = -along / cosT;
+  const sinA = Math.sin(view.azimuth), cosA = Math.cos(view.azimuth);
+  return { ...view, pixelsPerUnit, targetX: across * cosA + depth * sinA, targetZ: -across * sinA + depth * cosA };
+}
+
+/**
+ * The camera target after the ground is dragged by this many screen pixels, right and down. The
+ * tilt foreshortens the ground up the screen, so a vertical pixel covers more of it than a
+ * horizontal one. The azimuth is not taken into account: the pan follows the board's axes.
+ */
+export function panTarget(view: SpaceView, dx: number, dy: number): Pick<SpaceView, "targetX" | "targetZ"> {
+  const { cosT } = screenAxes(view);
+  return { targetX: view.targetX - dx / view.pixelsPerUnit, targetZ: view.targetZ - dy / view.pixelsPerUnit / cosT };
+}
+
 export type PickResult =
   | { kind: "node"; elementId: string }
   | { kind: "port"; elementId: string; side: PortSide }
@@ -41,7 +152,7 @@ function nodeKey(element: CanvasElement): string {
   ].join("|");
 }
 
-function nodeTopHeight(element: CanvasElement): number {
+function nodeTopHeight(element: Pick<CanvasElement, "nodeKind">): number {
   if (element.nodeKind === "datastore") return 2.1;
   if (element.nodeKind === "service") return 0.85;
   return 0.7;
@@ -53,6 +164,8 @@ export type SpaceScene = {
   setHovered(elementId: string | null): void;
   setView(view: Partial<SpaceView>): void;
   getView(): SpaceView;
+  /** Frames the board last synced: see `fitViewToContent`. */
+  fitToContent(): void;
   /** Live position override during a drag, in board coordinates. */
   setDragPreview(elementId: string, position: Point | null): void;
   setConnectGhost(from: { elementId: string; side: PortSide } | null, toWorld?: THREE.Vector3 | null): void;
@@ -63,7 +176,7 @@ export type SpaceScene = {
   dispose(): void;
 };
 
-export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
+export function createSpaceScene(canvas: HTMLCanvasElement, options: { onViewChange?: (view: SpaceView) => void } = {}): SpaceScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -79,7 +192,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
   sun.position.set(-40, 70, 30);
   scene.add(hemisphere, sun);
 
-  const grid = new THREE.GridHelper(400, 200, 0xded5c4, 0xe9e2d3);
+  const grid = new THREE.GridHelper(GROUND_SIZE, GROUND_SIZE / GRID_CELL, 0xded5c4, 0xe9e2d3);
   (grid.material as THREE.Material).transparent = true;
   (grid.material as THREE.Material).opacity = 0.4;
   grid.position.y = -0.02;
@@ -115,7 +228,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
   let selectedIds: readonly string[] = [];
   let connectFrom: { elementId: string; side: PortSide } | null = null;
 
-  const view: SpaceView = { tilt: 0.14, azimuth: 0, targetX: 0, targetZ: 0, pixelsPerUnit: 22 };
+  const view: SpaceView = { ...DEFAULT_SPACE_VIEW };
 
   function elementPosition(element: CanvasElement): Point {
     return dragPreview.get(element.id) ?? { x: element.x, y: element.y };
@@ -258,20 +371,27 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
   function syncTiers(board: BoardDocument): void {
     tiersGroup.clear();
     const layers = new Set<number>();
+    const content = new THREE.Box2();
     for (const id of board.elementIds) {
       const element = board.elements[id];
-      if (element && !element.hidden && element.layer > 0) layers.add(element.layer);
+      if (!element || element.hidden) continue;
+      content.expandByPoint(new THREE.Vector2(element.x * S, element.y * S));
+      content.expandByPoint(new THREE.Vector2((element.x + element.width) * S, (element.y + element.height) * S));
+      if (element.layer > 0) layers.add(element.layer);
     }
+    const centre = content.getCenter(new THREE.Vector2());
+    grid.position.x = Math.round(centre.x / GRID_CELL) * GRID_CELL;
+    grid.position.z = Math.round(centre.y / GRID_CELL) * GRID_CELL;
     for (const layer of layers) {
       const slab = new THREE.Mesh(
-        new THREE.PlaneGeometry(400, 400),
+        new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
         new THREE.MeshBasicMaterial({ color: 0xe4dbc8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
       );
       slab.rotation.x = -Math.PI / 2;
-      slab.position.y = layer * TIER_HEIGHT - 0.05;
+      slab.position.set(centre.x, layer * TIER_HEIGHT - 0.05, centre.y);
       tiersGroup.add(slab);
     }
-    tiersGroup.visible = view.tilt > 0.3;
+    tiersGroup.visible = view.tilt > TIER_TILT_THRESHOLD;
   }
 
   function syncSelection(): void {
@@ -332,25 +452,12 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
     });
   }
 
+  const canvasSize = () => ({ width: canvas.clientWidth || window.innerWidth, height: canvas.clientHeight || window.innerHeight });
+
   function applyCamera(): void {
-    const distance = 220;
-    const tilt = THREE.MathUtils.clamp(view.tilt, 0.08, 1.15);
-    const target = new THREE.Vector3(view.targetX, 0, view.targetZ);
-    camera.position.set(
-      target.x + distance * Math.sin(tilt) * Math.sin(view.azimuth),
-      target.y + distance * Math.cos(tilt),
-      target.z + distance * Math.sin(tilt) * Math.cos(view.azimuth),
-    );
-    camera.up.set(0, 1, 0);
-    camera.lookAt(target);
-    const width = canvas.clientWidth || window.innerWidth;
-    const height = canvas.clientHeight || window.innerHeight;
-    camera.left = -width / 2 / view.pixelsPerUnit;
-    camera.right = width / 2 / view.pixelsPerUnit;
-    camera.top = height / 2 / view.pixelsPerUnit;
-    camera.bottom = -height / 2 / view.pixelsPerUnit;
-    camera.updateProjectionMatrix();
-    tiersGroup.visible = view.tilt > 0.3;
+    placeSpaceCamera(camera, view, canvasSize());
+    tiersGroup.visible = view.tilt > TIER_TILT_THRESHOLD;
+    options.onViewChange?.({ ...view });
   }
 
   const raycaster = new THREE.Raycaster();
@@ -382,8 +489,7 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
   };
 
   function resize(): void {
-    const width = canvas.clientWidth || window.innerWidth;
-    const height = canvas.clientHeight || window.innerHeight;
+    const { width, height } = canvasSize();
     renderer.setSize(width, height, false);
     applyCamera();
   }
@@ -431,6 +537,14 @@ export function createSpaceScene(canvas: HTMLCanvasElement): SpaceScene {
       syncPorts();
     },
     getView: () => ({ ...view }),
+    fitToContent() {
+      if (!currentBoard) return;
+      const board = currentBoard;
+      const drawn = board.elementIds.flatMap((id) => board.elements[id] ?? []);
+      Object.assign(view, fitViewToContent(drawn, canvasSize(), view));
+      applyCamera();
+      syncPorts();
+    },
     setDragPreview(elementId, position) {
       if (position) dragPreview.set(elementId, position);
       else dragPreview.delete(elementId);

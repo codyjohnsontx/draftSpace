@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { TopBar } from "@/components/app-shell/top-bar";
 import { createBoard } from "@/core/board/factory";
 import { useBoardStore } from "@/stores/board-store";
@@ -43,5 +43,24 @@ describe("who is offered the share control", () => {
     usePersistenceStore.setState({ boardAccess: "pending" });
     render(<TopBar persistence={controller()} />);
     expect(screen.getByRole("button", { name: "Share board" })).toBeDisabled();
+  });
+});
+
+/**
+ * The top bar has a backdrop filter and is a size container, and either one alone makes it the
+ * containing block for a `position: fixed` descendant. A dialog left inside it has its backdrop
+ * laid out against the bar - a strip about 100px tall - instead of the window, so the dialog is
+ * rendered into the body. What that does to the geometry is measured in a real browser by
+ * tests/collaboration/live-room.spec.ts.
+ */
+describe("where the share dialog is rendered", () => {
+  it("puts the dialog under the body, outside the top bar", () => {
+    const { container } = render(<TopBar persistence={controller()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Share board" }));
+
+    const backdrop = screen.getByRole("dialog", { name: "Share this board" }).parentElement!;
+    expect(backdrop).toHaveClass("collaboration-backdrop");
+    expect(backdrop.parentElement).toBe(document.body);
+    expect(container.querySelector(".top-bar")).not.toContainElement(backdrop);
   });
 });

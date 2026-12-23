@@ -91,3 +91,29 @@ test("a tab another tab is editing is not offered a live room", async ({ context
   await expect(reader.locator(".save-status")).toHaveText("Saved locally");
   await expect(share).toBeEnabled();
 });
+
+/**
+ * The dialog's backdrop is `position: fixed; inset: 0`, and that only means the window while no
+ * ancestor is a containing block for fixed descendants. The top bar is one twice over - it has a
+ * backdrop filter and it is a size container - so a dialog rendered inside it got a backdrop the
+ * size of the bar: 1408x104 in a 1440x900 window, dimming a strip across the top and nothing else.
+ * Only a real layout engine can say which box the backdrop was laid out against, so this measures.
+ */
+test("the share dialog's backdrop covers the window, not the top bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+  await page.getByRole("button", { name: "Share board" }).click();
+  await expect(page.getByRole("dialog", { name: "Share this board" })).toBeVisible();
+
+  const backdrop = await page.locator(".collaboration-backdrop").evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, top: box.top, width: box.width, height: box.height };
+  });
+  expect(backdrop).toEqual({ left: 0, top: 0, width: 1440, height: 900 });
+
+  // Still a modal after the move: Escape closes it and focus goes back to the control it came from.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Share this board" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Share board" })).toBeFocused();
+});
