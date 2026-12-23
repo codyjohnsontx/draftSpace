@@ -3,14 +3,16 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SPACE_VIEW, FIT_MARGIN, PIXELS_PER_UNIT_RANGE, TIER_HEIGHT, TIER_TILT_THRESHOLD, fitViewToContent, placeSpaceCamera, type SpaceView } from "@/features/space/scene";
 import { SPACE_UNIT_SCALE } from "@/features/scene3d/node-kit";
 
-type Box = { x: number; y: number; width: number; height: number; layer: number; nodeKind: "service" | "datastore" | "actor" | "queue"; hidden: boolean };
-const box = (x: number, y: number, width: number, height: number, layer = 0, nodeKind: Box["nodeKind"] = "service"): Box => ({ x, y, width, height, layer, nodeKind, hidden: false });
+type Box = { x: number; y: number; width: number; height: number; rotation: number; layer: number; nodeKind: "service" | "datastore" | "actor" | "queue"; hidden: boolean };
+const box = (x: number, y: number, width: number, height: number, layer = 0, nodeKind: Box["nodeKind"] = "service"): Box => ({ x, y, width, height, rotation: 0, layer, nodeKind, hidden: false });
 
 const LAPTOP = { width: 1440, height: 900 };
 
 /**
  * Where the footprint of each box lands on screen, through the same camera placement the scene
  * renders with - so this is the fitted view judged by what it would draw, not by its own maths.
+ * Footprints only, and unturned ones: what a node's height and rotation add is judged against
+ * the meshes themselves in tests/unit/space-ground.test.tsx.
  */
 function footprintOnScreen(boxes: Box[], view: SpaceView, size: { width: number; height: number }) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 600);

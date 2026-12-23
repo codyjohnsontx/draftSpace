@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpaceView } from "@/components/space/space-view";
 import { createBoard, createShape } from "@/core/board/factory";
-import { createSpaceScene, placeSpaceCamera, TIER_HEIGHT, TIER_TILT_THRESHOLD, type SpaceScene, type SpaceView as View } from "@/features/space/scene";
+import { createSpaceScene, FIT_MARGIN, placeSpaceCamera, TIER_HEIGHT, TIER_TILT_THRESHOLD, type SpaceScene, type SpaceView as View } from "@/features/space/scene";
 import { useBoardStore } from "@/stores/board-store";
 
 const drawn = vi.hoisted(() => ({ frame: null as null | { scene: unknown; camera: unknown } }));
@@ -80,6 +80,84 @@ describe("the ground the 3D space draws", () => {
     expect(space.getView().targetX).toBeGreaterThan(100);
     open(boardWith());
     expect(space.getView()).toEqual({ tilt: 0.9, azimuth: 0.4, targetX: 0, targetZ: 0, pixelsPerUnit: 22 });
+  });
+});
+
+/**
+ * The fit works from a box it assumes each node fills. These judge it by the nodes themselves:
+ * every vertex of every node mesh the scene was asked to draw, through the camera it was drawn
+ * with. A box that leaves out a node's height, or the way it is turned, lets real geometry out
+ * past the margin while the assumed box still sits inside it.
+ */
+describe("the nodes the 3D space opens on", () => {
+  let space: SpaceScene;
+  beforeEach(() => { space = createSpaceScene(document.createElement("canvas")); });
+  afterEach(() => { space.dispose(); });
+
+  type Drawn = { x: number; y: number; width: number; height: number; layer?: number; rotation?: number; nodeKind?: "service" | "datastore" };
+
+  /** The screen box of everything drawn for the board's nodes, in CSS pixels. */
+  function nodesOnScreen(shapes: Drawn[]) {
+    const board = createBoard();
+    for (const { x, y, width, height, layer = 0, rotation = 0, nodeKind = "service" } of shapes) {
+      const element = { ...createShape("rectangle", { x, y, width, height }, { nodeKind }), layer, rotation };
+      board.elementIds.push(element.id);
+      board.elements[element.id] = element;
+    }
+    space.syncBoard(board);
+    space.fitToContent();
+    const { scene, camera } = drawn.frame as { scene: THREE.Scene; camera: THREE.OrthographicCamera };
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    const vertex = new THREE.Vector3();
+    scene.traverse((object) => {
+      // Fills only: an outline is instanced line geometry whose position attribute is a unit quad.
+      if (!(object instanceof THREE.Mesh) || object.geometry.type !== "ExtrudeGeometry") return;
+      let owner: THREE.Object3D | null = object;
+      while (owner && !owner.userData.elementId) owner = owner.parent;
+      if (!owner) return;
+      const positions = object.geometry.getAttribute("position");
+      for (let index = 0; index < positions.count; index += 1) {
+        vertex.fromBufferAttribute(positions, index).applyMatrix4(object.matrixWorld).project(camera);
+        const px = (vertex.x + 1) / 2 * size.width, py = (1 - vertex.y) / 2 * size.height;
+        box.left = Math.min(box.left, px); box.right = Math.max(box.right, px);
+        box.top = Math.min(box.top, py); box.bottom = Math.max(box.bottom, py);
+      }
+    });
+    return { box, size };
+  }
+
+  function expectInsideMargins({ box, size }: ReturnType<typeof nodesOnScreen>) {
+    expect(box.left).toBeGreaterThanOrEqual(FIT_MARGIN.left - 1);
+    expect(box.right).toBeLessThanOrEqual(size.width - FIT_MARGIN.right + 1);
+    expect(box.top).toBeGreaterThanOrEqual(FIT_MARGIN.top - 1);
+    expect(box.bottom).toBeLessThanOrEqual(size.height - FIT_MARGIN.bottom + 1);
+  }
+
+  it("keeps the raised top of a node inside the margin when height is what sets the zoom", () => {
+    // Tall enough that the window's height decides the zoom, so the stack of disks standing on
+    // the far edge is the first thing to leave if the fit forgets nodes have a top.
+    const frame = nodesOnScreen([{ x: 0, y: 0, width: 200, height: 2000, nodeKind: "datastore" }]);
+    expect(space.getView().pixelsPerUnit).toBeLessThan(22);
+    expectInsideMargins(frame);
+    // The fit is to the node, not to a guess well clear of it: its top reaches the margin.
+    expect(frame.box.top).toBeLessThan(FIT_MARGIN.top + 6);
+  });
+
+  it("frames a node by the way it is turned, not by the box it was drawn in", () => {
+    // A long bar turned a quarter: drawn, it stands 1600 board px tall where its stored box is
+    // 80, and it is the only thing on the board that reaches that far.
+    const frame = nodesOnScreen([
+      { x: 0, y: 760, width: 1600, height: 80, rotation: Math.PI / 2 },
+      { x: 700, y: 700, width: 200, height: 200 },
+    ]);
+    expectInsideMargins(frame);
+  });
+
+  it("frames a node turned part of the way, whose corners reach further than its sides", () => {
+    expectInsideMargins(nodesOnScreen([{ x: 0, y: 0, width: 2400, height: 1400, rotation: 0.6 }]));
   });
 });
 

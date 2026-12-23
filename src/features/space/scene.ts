@@ -45,7 +45,7 @@ export const DEFAULT_SPACE_VIEW: Readonly<SpaceView> = { tilt: 0.65, azimuth: 0,
 /** Screen pixels the fitted content keeps clear: the top bar above, the hint below, air at the sides. */
 export const FIT_MARGIN = { top: 96, right: 48, bottom: 72, left: 48 } as const;
 
-type FitElement = Pick<CanvasElement, "x" | "y" | "width" | "height" | "layer" | "nodeKind" | "hidden">;
+type FitElement = Pick<CanvasElement, "x" | "y" | "width" | "height" | "rotation" | "layer" | "nodeKind" | "hidden">;
 
 /** The camera's screen axes in world space: x to the right, y up the screen. */
 function screenAxes(view: Pick<SpaceView, "tilt" | "azimuth">) {
@@ -89,10 +89,14 @@ export function fitViewToContent(elements: Iterable<FitElement>, size: { width: 
   for (const element of elements) {
     if (element.hidden) continue;
     const base = element.layer * TIER_HEIGHT;
-    for (const x of [element.x * S, (element.x + element.width) * S]) {
-      for (const z of [element.y * S, (element.y + element.height) * S]) {
+    // A node is drawn turned about its centre by its `rotation`, so its corners are too: a long
+    // node turned a quarter reaches far outside the box it is stored in.
+    const centreX = (element.x + element.width / 2) * S, centreZ = (element.y + element.height / 2) * S;
+    const sinR = Math.sin(element.rotation), cosR = Math.cos(element.rotation);
+    for (const dx of [-element.width / 2 * S, element.width / 2 * S]) {
+      for (const dz of [-element.height / 2 * S, element.height / 2 * S]) {
         for (const y of [base, base + nodeTopHeight(element)]) {
-          corner.set(x, y, z);
+          corner.set(centreX + dx * cosR - dz * sinR, y, centreZ + dx * sinR + dz * cosR);
           const across = corner.dot(right), along = corner.dot(up);
           minX = Math.min(minX, across); maxX = Math.max(maxX, across);
           minY = Math.min(minY, along); maxY = Math.max(maxY, along);
