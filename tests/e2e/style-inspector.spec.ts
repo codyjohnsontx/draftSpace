@@ -808,7 +808,7 @@ for (const { width, height } of [{ width: 640, height: 280 }, { width: 640, heig
       expect(await panelHang(page, "stroke"), `opened by ${way}: on its trigger`).toMatchObject({ right: 0, gap: 8 });
       expect((await readDisclosure(popover)).unreachable, `opened by ${way}: every chip reachable`).toEqual([]);
       await page.keyboard.press("Escape");
-      if (way === "pointer") await expect(popover).toHaveCount(0);
+      await expect(popover, `opened by ${way}: closed by Escape`).toHaveCount(0);
     }
   });
 }
