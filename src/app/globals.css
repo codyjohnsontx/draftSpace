@@ -214,7 +214,10 @@ button { color: inherit; }
 
 .style-inspector { position: fixed; z-index: var(--z-panel); color: var(--ink); background: var(--surface); border: 0; box-shadow: var(--elevation-2); backdrop-filter: var(--blur); }
 .style-inspector.sidebar { top: var(--under-bar); right: var(--space-4); bottom: var(--space-4); width: 288px; border-radius: var(--radius-md); overflow: hidden; animation: inspector-side-in .2s var(--ease) both; }
-.style-inspector.floating { left: calc((100vw - var(--inspector-reserve)) / 2); bottom: var(--above-rail); display: flex; align-items: stretch; width: max-content; max-width: calc(100vw - var(--inspector-reserve) - var(--space-6) * 2); min-height: 72px; padding: var(--space-1); border-radius: var(--radius-md); transform: translateX(-50%); animation: inspector-float-in .2s var(--ease) both; }
+/* `--floating-fit` is the room the bar has to stand in: from the gap under the top bar down to
+   its own fixed `bottom`. The bar grows upward from that edge as it wraps, so anything taller
+   than this is under the top bar, where it is in the DOM and cannot be pressed. */
+.style-inspector.floating { --floating-fit: calc(100svh - var(--under-bar) - var(--above-rail)); left: calc((100vw - var(--inspector-reserve)) / 2); bottom: var(--above-rail); display: flex; align-items: stretch; width: max-content; max-width: calc(100vw - var(--inspector-reserve) - var(--space-6) * 2); min-height: 72px; padding: var(--space-1); border-radius: var(--radius-md); transform: translateX(-50%); animation: inspector-float-in .2s var(--ease) both; }
 .inspector-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-3); border-bottom: 1px solid var(--line); }
 .inspector-header > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .inspector-header strong { font-size: var(--text-sm); font-weight: var(--weight-medium); letter-spacing: -.015em; }
@@ -231,11 +234,29 @@ button { color: inherit; }
 .inspector-mode-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .inspector-controls { min-width: 0; }
 .style-inspector.sidebar .inspector-controls { height: calc(100% - 56px); padding: var(--space-1) var(--space-4) var(--space-6); overflow-y: auto; }
-/* Wraps rather than scrolls. `overflow-x: auto` hid whatever ran past the end with no
-   scrollbar, fade or chevron, and - because a scroll container clips both axes - it also cut
-   the top off the palette disclosure opening above it. Wrapping keeps every control reachable
-   at any width and leaves the popover free to escape the bar. */
-.style-inspector.floating .inspector-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; row-gap: var(--space-2); min-width: 0; }
+/* Wraps for width, scrolls for height. `overflow-x: auto` hid whatever ran past the end with no
+   scrollbar, fade or chevron, so the bar wraps instead and no control leaves it sideways. Every
+   wrap costs a row, though, and on a short window the rows no longer fit between the top bar and
+   the rail: the groups then scroll inside `--floating-fit` rather than growing up behind the top
+   bar. The floor is one row, so a window too short for any of this is no worse off than before.
+   Two things a scroll port does are answered rather than accepted. It clips both axes, which is
+   what once cut the top off the palette disclosure - so nothing between the disclosure and the
+   bar is a positioned box, the disclosure resolves against the bar, and the port can neither
+   clip it nor scroll it (see `.color-popover`). And its scrollbar is hidden, because a classic
+   one takes 15px from a 174px column and re-wraps it - so `.inspector-more` is what says the
+   port holds more than it is showing. */
+.style-inspector.floating .inspector-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; row-gap: var(--space-2); min-width: 0; max-height: max(64px, calc(var(--floating-fit) - var(--space-4))); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* The gutter the marks are drawn in, opened only around a port that scrolls and already counted
+   in the `--space-4` above: the bar's own padding and this margin, top and bottom. */
+.style-inspector.floating .inspector-controls[data-scrolls] { margin-block: var(--space-1); }
+/* Never over a group: a mark laid on the port's edge covers whichever control is passing under
+   it, and one of those is a colour chip that must not be shown paler than it applies. Their
+   containing block is the bar, so `top` and `bottom` are the bar's edges, and with no inline
+   offset they keep the place a wrapping, centred flex row gives its only item - the middle of
+   the port, clear of the header beside it. */
+.inspector-more { position: absolute; color: var(--muted); pointer-events: none; }
+.inspector-more[data-edge="above"] { top: calc((var(--space-2) - 5px) / 2); }
+.inspector-more[data-edge="below"] { bottom: calc((var(--space-2) - 5px) / 2); }
 .inspector-group { min-inline-size: 0; margin: 0; padding: var(--space-3) 0; border: 0; }
 .style-inspector.sidebar .inspector-group + .inspector-group { border-top: 1px solid var(--line); }
 /* Spacing separates the groups here, not a rule. A `border-left` on every group but the
@@ -271,8 +292,12 @@ button { color: inherit; }
    lives one press away in here. */
 .color-more { color: var(--muted); }
 .color-more[aria-expanded="true"] { color: var(--ink); border-color: rgb(var(--ink-rgb) / .34); }
-.color-popover-wrap { position: relative; display: grid; flex: 0 0 auto; }
-.color-popover { position: absolute; z-index: var(--z-popover); bottom: calc(100% + var(--space-2)); right: 0; display: grid; gap: var(--space-2); width: max-content; padding: var(--space-3); background: var(--paper-raised); border: 0; border-radius: var(--radius-md); box-shadow: var(--elevation-2); animation: panel-in .14s ease both; }
+/* Not a positioned box, on purpose: the panel has to resolve against the bar, past the port the
+   groups scroll in, or that port clips it. So the disclosure measures where its trigger is on
+   the bar and hands the panel its place as `--disclosure-right` and `--disclosure-bottom` -
+   the same corner it has always hung from, the trigger's top right. */
+.color-popover-wrap { display: grid; flex: 0 0 auto; }
+.color-popover { position: absolute; z-index: var(--z-popover); bottom: var(--disclosure-bottom, 100%); right: var(--disclosure-right, 0); display: grid; gap: var(--space-2); width: max-content; padding: var(--space-3); background: var(--paper-raised); border: 0; border-radius: var(--radius-md); box-shadow: var(--elevation-2); animation: panel-in .14s ease both; }
 .color-popover-heading { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 /* Which edges the grid still has chips behind. CSS cannot see an overflow, so the disclosure
    measures its own and marks the edges it found; nothing is drawn when the grid is showing
@@ -286,9 +311,9 @@ button { color: inherit; }
    the end hung off the trigger is on screen by construction. Absolute, so it takes no height:
    `--disclosure-fit` measures the chrome before the mark can exist. */
 .color-popover-marks { position: absolute; left: 0; right: 0; bottom: var(--space-1); display: flex; justify-content: center; gap: var(--space-1); color: var(--muted); pointer-events: none; }
-.color-popover-more { width: 0; height: 0; border-inline: 4px solid transparent; }
-.color-popover-more[data-edge="above"] { border-bottom: 5px solid currentcolor; }
-.color-popover-more[data-edge="below"] { border-top: 5px solid currentcolor; }
+.color-popover-more, .inspector-more { width: 0; height: 0; border-inline: 4px solid transparent; }
+.color-popover-more[data-edge="above"], .inspector-more[data-edge="above"] { border-bottom: 5px solid currentcolor; }
+.color-popover-more[data-edge="below"], .inspector-more[data-edge="below"] { border-top: 5px solid currentcolor; }
 .color-popover .color-row { display: grid; grid-template-columns: repeat(6, 28px); gap: var(--space-2); }
 .segmented-control { display: flex; gap: 2px; padding: var(--space-1); background: var(--wash); border-radius: var(--radius-sm); }
 .segmented-control button { display: grid; min-width: 32px; height: 30px; place-items: center; padding: 0 var(--space-2); color: var(--muted); border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; font-family: var(--font-mono), monospace; font-size: var(--text-sm); }
@@ -463,7 +488,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
   .brand-lockup { padding-right: 0; }.mobile-only { display: grid; }.board-identity { border-left: 0; }.board-name { width: 42vw; }
   .viewport-controls { left: var(--space-2); bottom: var(--above-rail); }.tool-rail { bottom: var(--space-3); }
   .style-inspector.sidebar { top: calc(var(--space-2) + var(--bar-height) + var(--space-2)); right: var(--space-2); bottom: var(--space-2); width: min(320px, calc(100vw - var(--space-4))); }
-  .style-inspector.floating { left: 50%; bottom: calc(var(--above-rail) + var(--rail-height)); max-width: calc(100vw - var(--space-4)); }
+  .style-inspector.floating { --floating-fit: calc(100svh - var(--space-2) * 2 - var(--bar-height) - var(--above-rail) - var(--rail-height)); left: 50%; bottom: calc(var(--above-rail) + var(--rail-height)); max-width: calc(100vw - var(--space-4)); }
   .inspector-mode-popover { position: fixed; top: calc(var(--space-2) + var(--bar-height)); right: var(--space-2); width: min(300px, calc(100vw - var(--space-4))); }
   .board-switcher-popover { position: fixed; top: calc(var(--space-2) + var(--bar-height)); left: var(--space-2); width: min(300px, calc(100vw - var(--space-4))); min-width: 0; }
   /* The disclosure hangs to the left of a 28px trigger, so what keeps it on screen is its

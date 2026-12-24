@@ -22,25 +22,118 @@ async function openPalette(page: Page, browserName: string, control: "fill" | "s
 }
 
 /**
- * Every control the floating bar is drawing that has left the bar, or the window - named and
- * measured, so a failure says which one went and where. The bar wraps rather than scrolls, so a
- * control it cannot fit costs it a row; a control that instead spills past its edge is either
- * clipped away by `overflow: hidden` on the document or painted over the header beside it, and
- * both are silent.
+ * Every control the floating bar is drawing that a person cannot get to - named and measured, so a
+ * failure says which one went and where. There are two budgets and each fails silently in its own
+ * way. Sideways the bar wraps, so a control it cannot fit costs it a row; one that instead spills
+ * past its edge is clipped away by `overflow: hidden` on the document or painted over the header
+ * beside it. Upright the bar is held to the room between the top bar and the tool rail and its
+ * groups scroll inside it; a bar left to grow instead slides up behind the top bar, where a
+ * control is in the DOM, has a box, and answers a press with the top bar.
+ *
+ * So each control is first brought into view the way a focus or a drag would bring it, and then
+ * has to pass three questions: inside the bar and the window sideways, inside the port it scrolls
+ * in and below the top bar upright, and - the one the boxes cannot answer - whether a press at
+ * its centre lands on it. The bar itself is held to the same room, because a bar that has left it
+ * has taken its header's buttons with it.
  */
 async function escapingControls(bar: ReturnType<Page["locator"]>) {
-  return bar.locator(".inspector-controls").evaluate((controls) => {
-    const sheet = controls.closest(".style-inspector")!.getBoundingClientRect();
+  return bar.evaluate((sheet) => {
+    const frame = sheet.getBoundingClientRect();
+    const ceiling = document.querySelector(".top-bar")!.getBoundingClientRect().bottom;
     const describe = (control: Element) => control.getAttribute("aria-label") ?? control.tagName.toLowerCase();
-    return [...controls.querySelectorAll(".inspector-group, button, input")]
+    const span = (from: number, to: number) => `${Math.round(from)}..${Math.round(to)}`;
+    const lost: string[] = [];
+    if (frame.top < ceiling || frame.bottom > window.innerHeight) {
+      lost.push(`the bar itself at y ${span(frame.top, frame.bottom)}, between the top bar ending at ${Math.round(ceiling)} and a window ${window.innerHeight}px tall`);
+    }
+    for (const control of sheet.querySelectorAll(".inspector-group, button, input")) {
       // A popover is meant to leave the bar - that is the point of opening above it.
-      .filter((control) => !control.closest(".color-popover"))
-      .map((control) => ({ name: describe(control), box: control.getBoundingClientRect() }))
-      .filter(({ box }) => box.width > 0 && box.height > 0)
-      .filter(({ box }) => box.left < sheet.left - 1 || box.right > sheet.right + 1 || box.left < 0 || box.right > window.innerWidth)
-      .map(({ name, box }) => `${name} at ${Math.round(box.left)}..${Math.round(box.right)} of bar ${Math.round(sheet.left)}..${Math.round(sheet.right)} in ${window.innerWidth}px`);
+      if (control.closest(".color-popover")) continue;
+      control.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const box = control.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) continue;
+      // The header's buttons do not scroll, so the bar is the only box they have to stay in.
+      const port = control.closest(".inspector-controls")?.getBoundingClientRect() ?? frame;
+      if (box.left < frame.left - 1 || box.right > frame.right + 1 || box.left < 0 || box.right > window.innerWidth) {
+        lost.push(`${describe(control)} at x ${span(box.left, box.right)} of bar ${span(frame.left, frame.right)} in ${window.innerWidth}px`);
+      }
+      if (box.top < port.top - 1 || box.bottom > port.bottom + 1 || box.top < ceiling || box.bottom > window.innerHeight) {
+        lost.push(`${describe(control)} at y ${span(box.top, box.bottom)} of port ${span(port.top, port.bottom)}, under a top bar ending at ${Math.round(ceiling)} in ${window.innerHeight}px`);
+      }
+      const pressed = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!pressed || !control.contains(pressed)) {
+        lost.push(`${describe(control)} at y ${span(box.top, box.bottom)}: a press at its centre lands on ${pressed ? pressed.className || pressed.tagName.toLowerCase() : "nothing"}`);
+      }
+    }
+    return lost;
   });
 }
+
+/** How much of its groups the bar's port is keeping back, having first been put where it opens. */
+const rewindBar = (bar: ReturnType<Page["locator"]>) =>
+  bar.locator(".inspector-controls").evaluate((port) => { port.scrollTop = 0; return port.scrollHeight - port.clientHeight; });
+
+/**
+ * What the bar says about its own scroll, and where it says it. The scrollbar is hidden - it would
+ * take 15px from a column 174px wide and re-wrap it - so these marks are the only sign that the
+ * port holds more than it shows, and three things can go wrong with one. It can claim the wrong
+ * edges. It can be drawn inside the port, where it covers whichever control is passing under it,
+ * and one of those is a colour chip that must not be shown paler than it applies. And it can be
+ * somewhere nobody sees it: off the bar, behind the top bar, past the window, or beside the port
+ * rather than on it.
+ */
+const barMarks = (bar: ReturnType<Page["locator"]>) =>
+  bar.evaluate((sheet) => {
+    const frame = sheet.getBoundingClientRect();
+    const port = sheet.querySelector(".inspector-controls")!.getBoundingClientRect();
+    const ceiling = document.querySelector(".top-bar")!.getBoundingClientRect().bottom;
+    const marks = [...sheet.querySelectorAll(".inspector-more")];
+    const edge = (mark: Element) => mark.getAttribute("data-edge");
+    return {
+      edges: marks.map(edge),
+      overdrawn: marks.filter((mark) => {
+        const box = mark.getBoundingClientRect();
+        return box.left < port.right && box.right > port.left && box.top < port.bottom && box.bottom > port.top;
+      }).map(edge),
+      unseen: marks.filter((mark) => {
+        const box = mark.getBoundingClientRect();
+        return box.width <= 0 || box.height <= 0 || box.top < Math.max(frame.top, ceiling) || box.bottom > Math.min(frame.bottom, window.innerHeight)
+          || box.left < port.left || box.right > port.right;
+      }).map(edge),
+    };
+  });
+
+/**
+ * Both budgets at one size: no control lost on either axis, and a bar that says so when its port
+ * is keeping groups back, at the edge they are behind, and says nothing when it is not.
+ */
+async function expectBarWithinBudget(bar: ReturnType<Page["locator"]>, where: string) {
+  expect(await escapingControls(bar), where).toEqual([]);
+  const hidden = await rewindBar(bar);
+  await expect.poll(() => barMarks(bar), { message: `${where}: what the bar says it is hiding, and where it says it` })
+    .toEqual({ edges: hidden > 1 ? ["below"] : [], overdrawn: [], unseen: [] });
+  if (hidden <= 1) return hidden;
+  // An edge still reading "more below" once the port has reached its end is the same lie the other way up.
+  await bar.locator(".inspector-controls").evaluate((port) => { port.scrollTop = port.scrollHeight; });
+  await expect.poll(() => barMarks(bar), { message: `${where}: scrolled to the end` })
+    .toEqual({ edges: ["above"], overdrawn: [], unseen: [] });
+  await rewindBar(bar);
+  return hidden;
+}
+
+/**
+ * Every size this file measures the bar at. The first six are the width budget - a laptop down to
+ * a phone, on a window tall enough that the bar's height is not in question. The next six are the
+ * sizes the palette disclosure is measured at further down, so the bar is known to be in order
+ * under each of those measurements. The last two are the ones the bar used to lose controls at:
+ * eight of its twenty-seven behind the top bar on a phone turned on its side, five on a short one.
+ */
+const BAR_SIZES = [
+  ...[1440, 1366, 1280, 1024, 375, 360].map((width) => ({ width, height: 720 })),
+  { width: 389, height: 780 }, { width: 400, height: 780 }, { width: 430, height: 780 }, { width: 452, height: 780 },
+  { width: 375, height: 667 }, { width: 390, height: 844 },
+  { width: 640, height: 360 }, { width: 360, height: 600 },
+];
 
 async function setRange(page: Page, name: string, value: number) {
   const slider = page.getByRole("slider", { name });
@@ -190,8 +283,8 @@ test("fits every floating control inside the bar at a laptop width", async ({ br
   // chevron to say so - 159px of them at this size - so the only way to catch it is to measure.
   // Measuring the bar's own box says nothing: `width: max-content` under a `max-width` keeps it
   // on screen however far its contents run past it. What has to hold is that no control escapes
-  // the bar it is drawn on, or the window.
-  expect(await escapingControls(bar)).toEqual([]);
+  // the bar it is drawn on, or the window - and at this size, with one row, that nothing scrolls.
+  expect(await expectBarWithinBudget(bar, "Rectangle at 1440x900"), "groups the laptop bar is keeping back").toBeLessThanOrEqual(1);
 
   // Six of the ten colours are on the bar and the other four are behind the palette button, so
   // the whole palette is still reachable - this is a disclosure, not a smaller set of colours.
@@ -204,8 +297,8 @@ test("fits every floating control inside the bar at a laptop width", async ({ br
   }
 });
 
-test("keeps every floating control on screen from a laptop down to a phone", async ({ browserName, page }) => {
-  test.skip(browserName !== "chromium", "One engine is enough for a width budget.");
+test("keeps every floating control reachable on both axes from a laptop down to a short phone", async ({ browserName, page }) => {
+  test.skip(browserName !== "chromium", "One engine is enough for a layout budget.");
   const AUTHORING = { width: 1280, height: 800 };
   await page.setViewportSize(AUTHORING);
   await page.goto("/");
@@ -244,23 +337,30 @@ test("keeps every floating control on screen from a laptop down to a phone", asy
     } },
   ];
 
+  const canvas = page.getByRole("main", { name: "Draftspace infinite canvas" });
   for (const { label, select } of selections) {
     await page.setViewportSize(AUTHORING);
+    // The canvas eases to its new width, and a press sent before it gets there lands beside it.
+    await expect.poll(async () => (await canvas.boundingBox())!.width).toBe(AUTHORING.width);
     await page.keyboard.press("Escape");
     await select();
     await expect(bar).toBeVisible();
     await expect(bar.getByText(label, { exact: true })).toBeVisible();
 
-    for (const width of [1440, 1366, 1280, 1024, 375, 360]) {
-      await page.setViewportSize({ width, height: 720 });
+    for (const { width, height } of BAR_SIZES) {
+      await page.setViewportSize({ width, height });
       await expect.poll(async () => (await bar.boundingBox())!.width).toBeLessThanOrEqual(width);
-      expect(await escapingControls(bar), `${label} at ${width}px`).toEqual([]);
+      const hidden = await expectBarWithinBudget(bar, `${label} at ${width}x${height}`);
+      // The two short windows are only a measurement of the scroll if the bar is in fact scrolling
+      // there: a bar that fitted would pass every check above without the height budget existing.
+      if (label === "Rectangle" && height <= 600) expect(hidden, `${label} at ${width}x${height}: groups the port is keeping back`).toBeGreaterThan(1);
     }
   }
 
   // The palette button is what makes the four colours behind it reachable at all, so a phone
   // losing it off the right-hand edge loses everything behind it, not just the button.
   await page.setViewportSize(AUTHORING);
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBe(AUTHORING.width);
   await page.keyboard.press("Escape");
   await page.mouse.click(215, 220);
   await page.setViewportSize({ width: 375, height: 720 });
@@ -277,7 +377,8 @@ test("keeps every floating control on screen from a laptop down to a phone", asy
   // button that opened it, is still visible to the DOM. The widths are where the colour row wraps
   // so the trigger starts a row, which is when a popover hung to its left reaches the near edge;
   // the tall-and-narrow pairs are where a popover placed against the bar rather than the trigger
-  // ends up above the top of the window.
+  // ends up above the top of the window; and the two short ones are where the bar scrolls its
+  // groups, which is where a scroll port would clip the popover if the popover belonged to it.
   for (const { width, height, control } of [
     { width: 389, height: 780, control: "stroke" },
     { width: 400, height: 780, control: "stroke" },
@@ -286,22 +387,37 @@ test("keeps every floating control on screen from a laptop down to a phone", asy
     { width: 375, height: 720, control: "fill" },
     { width: 375, height: 667, control: "fill" },
     { width: 375, height: 667, control: "stroke" },
+    { width: 640, height: 360, control: "fill" },
+    { width: 640, height: 360, control: "stroke" },
+    { width: 360, height: 600, control: "fill" },
+    { width: 360, height: 600, control: "stroke" },
   ]) {
     await page.setViewportSize({ width, height });
+    await rewindBar(bar);
     const where = `${control} popover at ${width}x${height}`;
     const disclose = page.getByRole("button", { name: `More ${control} colors` });
     await expect(disclose).toBeVisible();
     const opened = page.getByRole("group", { name: `More ${control} colors` });
     if (await opened.count() === 0) await disclose.click();
+    // The panel eases in over 140ms, moving as it does, and a box read part-way is not its place.
+    await opened.evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished)));
     const trigger = (await disclose.boundingBox())!;
     const popover = (await opened.boundingBox())!;
     expect(Math.round(popover.x), `${where}: left edge`).toBeGreaterThanOrEqual(0);
     expect(Math.round(popover.x + popover.width), `${where}: right edge`).toBeLessThanOrEqual(width);
     expect(Math.round(popover.y), `${where}: top edge`).toBeGreaterThanOrEqual(0);
     expect(Math.round(popover.y + popover.height), `${where}: bottom edge`).toBeLessThanOrEqual(height);
-    // Attached to the button that opened it, not to the bar: the two share a right edge.
+    // Attached to the button that opened it, not to the bar: the two share a right edge, and the
+    // panel ends one gap above the button's top.
     expect(Math.round(popover.x + popover.width), `${where}: attached to its trigger`)
       .toBeCloseTo(Math.round(trigger.x + trigger.width), -1);
+    expect(Math.round(popover.y + popover.height), `${where}: hung just above its trigger`)
+      .toBeCloseTo(Math.round(trigger.y - 8), -1);
+    // A box inside the window is not a panel anyone can use: a port that clips it leaves the box
+    // where it was and paints none of it, so every chip is pressed where the panel puts it.
+    const shown = await readDisclosure(opened);
+    expect(shown.eyedropper, `${where}: the eyedropper reachable`).toBe(true);
+    expect(shown.unreachable, `${where}: every chip reachable`).toEqual([]);
     await disclose.click();
   }
 });
@@ -395,16 +511,24 @@ async function readDisclosure(popover: ReturnType<Page["locator"]>) {
 // 36px buys a row, and every height below is stated in rows because that is what a user counts.
 const ROW = 36;
 
-// Two phones, because measuring the room rather than naming a row count is the fix, and the two get
-// different answers. On 375x667 - the shortest viewport whose bar still clears the top bar - the
-// palette button leaves 53px above it, against the 58px the panel's heading, padding and its gap
-// from the trigger want before a single chip, so one row is genuinely all that fits and the grid
-// scrolls inside it. On 390x844, a current phone, the whole grid stands above the trigger with
-// nothing to scroll at all. No constant says both, which is why the disclosure measures. They run a
-// context apart because recent colours outlive a reload, and six of them is where each one ends.
+// Three windows, because measuring the room rather than naming a row count is the fix, and they get
+// different answers. On 375x667 the bar is held under the top bar and scrolls the last 30px of its
+// groups; its palette button sits in the second row of chips with 79px above it, against the 58px
+// the panel's heading, padding and its gap from the trigger want before a single chip and the 36px
+// a row of chips then takes, so one row is genuinely all that fits and the grid scrolls inside it.
+// On 390x844, a current phone, the whole grid stands above the trigger with nothing to scroll at
+// all. No constant says both, which is why the disclosure measures. They run a context apart
+// because recent colours outlive a reload, and six of them is where each one ends.
+// 640x360 - any phone turned on its side - is the third, and the one this matrix could not speak for
+// while the bar had no height budget: the bar grew to 234px, started at y=2, and put the palette
+// button itself under the top bar with nothing to open from it. The bar now stands in the 168px it
+// has and scrolls, so the button is on screen and the disclosure opens. Its room is the worst of
+// the three - the button is in the bar's first row, 46px under the top bar - so it gets the one
+// row, and its heading is behind the top bar. Every chip in that row still has to answer a press.
 for (const { width, height, rows } of [
   { width: 375, height: 667, rows: { 0: 1, 1: 1, 6: 1 } },
   { width: 390, height: 844, rows: { 0: 1, 1: 2, 6: 3 } },
+  { width: 640, height: 360, rows: { 0: 1, 1: 1, 6: 1 } },
 ] as const) {
   test(`fits the ${width}x${height} palette disclosure to the room genuinely above its trigger`, async ({ browserName, page }) => {
     test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
@@ -473,24 +597,176 @@ for (const { width, height, rows } of [
   });
 }
 
-test("leaves the landscape phone's disclosure to the bar's own vertical budget", async ({ browserName, page }) => {
+/** Where a control is against the port it scrolls in: inside it, or cut off by one of its edges. */
+const insidePort = (control: ReturnType<Page["locator"]>) =>
+  control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const port = element.closest(".inspector-controls")!.getBoundingClientRect();
+    return box.top >= port.top - 1 && box.bottom <= port.bottom + 1;
+  });
+
+test.describe("the floating bar's own scroll", () => {
+  // A finger is one of the three ways in, and the browser only takes touches from a context that
+  // says it has a touch screen.
+  test.use({ hasTouch: true });
+
+  // The two windows the bar used to lose controls at. A height budget that only clipped would
+  // pass every box measurement in the sweep above and leave the same controls out of reach, so
+  // the scroll is driven here the three ways a person has of driving it.
+  for (const { width, height } of [{ width: 640, height: 360 }, { width: 360, height: 600 }]) {
+    test(`scrolls the ${width}x${height} bar by wheel, touch and keyboard`, async ({ browserName, page }) => {
+      test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+      await page.keyboard.press("r");
+      await page.mouse.move(120, 150); await page.mouse.down(); await page.mouse.move(240, 240, { steps: 5 }); await page.mouse.up();
+      const bar = page.getByRole("toolbar", { name: "Style inspector" });
+      await expect(bar).toBeVisible();
+      const port = bar.locator(".inspector-controls");
+      const scrolled = () => port.evaluate((element) => element.scrollTop);
+      const where = `${width}x${height}`;
+
+      expect(await rewindBar(bar), `${where}: groups the port is keeping back`).toBeGreaterThan(1);
+      const last = page.getByRole("slider", { name: "Corner radius" });
+      expect(await insidePort(last), `${where}: the last control starts out below the port`).toBe(false);
+
+      // The wheel, over the bar. The canvas under it zooms and pans on a wheel of its own, so the
+      // board must not have moved: a bar that passed the wheel through would do both at once.
+      const frame = (await port.boundingBox())!;
+      const selection = page.locator(".selection-frame");
+      const drawn = await selection.boundingBox();
+      await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      await page.mouse.wheel(0, 40);
+      await expect.poll(scrolled, { message: `${where}: scrolled by the wheel` }).toBeGreaterThan(0);
+      expect(await selection.boundingBox(), `${where}: where the shape is drawn after a wheel on the bar`).toEqual(drawn);
+      await rewindBar(bar);
+
+      // A finger, dragged up the bar from its first row. Sent as real touch input rather than as
+      // synthetic events, because only the browser's own gesture recognition scrolls a port.
+      const start = (await bar.locator(".inspector-group legend").first().boundingBox())!;
+      const touch = await page.context().newCDPSession(page);
+      const finger = { x: Math.round(start.x + start.width / 2), y: Math.round(start.y + start.height / 2) };
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+      for (let step = 1; step <= 8; step += 1) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: finger.x, y: finger.y - step * 8 }] });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(scrolled, { message: `${where}: scrolled by a finger` }).toBeGreaterThan(0);
+      // And a drag is not a press: the chips the finger travelled over applied nothing.
+      await expect(bar, `${where}: the selection survives a drag over the bar`).toBeVisible();
+      await rewindBar(bar);
+
+      // The keyboard, from the first control. The arrow keys are the canvas's - they nudge the
+      // shape that is selected - so the page keys are what scroll, and they take the port to both
+      // of its ends.
+      const first = page.getByRole("button", { name: "Remove fill" });
+      await first.focus();
+      await page.keyboard.press("PageDown");
+      await expect.poll(scrolled, { message: `${where}: scrolled by Page Down` }).toBeGreaterThan(0);
+      await expect.poll(() => barMarks(bar), { message: `${where}: the marks after Page Down` }).toMatchObject({ overdrawn: [], unseen: [] });
+      await page.keyboard.press("PageUp");
+      await expect.poll(scrolled, { message: `${where}: scrolled back by Page Up` }).toBe(0);
+
+      // Focus alone has to be enough, because Tab is how a keyboard gets to a control at all: each
+      // control the focus lands on is inside the port by the time it has the focus, all the way to
+      // the last one, and all the way back.
+      const controls = await port.locator("button, input").count();
+      const visited: string[] = [];
+      for (let stop = 1; stop < controls; stop += 1) {
+        await page.keyboard.press("Tab");
+        const focused = page.locator(":focus");
+        visited.push(`${await focused.getAttribute("aria-label")}: ${await insidePort(focused) ? "in view" : "cut off"}`);
+      }
+      expect(visited.filter((stop) => !stop.endsWith("in view")), `${where}: controls Tab reached but did not bring into view`).toEqual([]);
+      await expect(last, `${where}: Tab ends on the last control`).toBeFocused();
+      expect(await scrolled(), `${where}: Tab scrolled the port to reach it`).toBeGreaterThan(0);
+      await first.focus();
+      expect(await insidePort(first), `${where}: focus brings the first control back`).toBe(true);
+
+      // And a control brought into view is one that works: the slider at the far end of the port,
+      // driven where the scroll left it.
+      await last.focus();
+      expect(await insidePort(last), `${where}: focus brings the last control into view`).toBe(true);
+      await setRange(page, "Corner radius", 24);
+      await expect.poll(async () => Object.values(await readStoredElements(page)).at(0)?.cornerRadius).toBe(24);
+    });
+  }
+});
+
+test("keeps an open palette on its trigger while the bar scrolls, or closes it", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
-  // 640x360 - any phone turned on its side - is the one viewport the matrix above cannot speak for.
-  // The bar wraps to 231px and starts at y=10, so the palette button is itself under the fixed top
-  // bar and there is nothing to open from it. That is the bar's own vertical budget, accepted for
-  // this stage and filed as draftspace-style-bar-vertical-budget, not the disclosure's, and the
-  // clamp above neither helps nor hurts it. Measured here so the day the bar gains a height budget
-  // shows up as this expectation flipping rather than as a silent hole in the matrix.
-  await page.setViewportSize({ width: 640, height: 360 });
+  await page.setViewportSize({ width: 360, height: 600 });
   await page.goto("/");
   await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
   await page.keyboard.press("r");
   await page.mouse.move(120, 150); await page.mouse.down(); await page.mouse.move(240, 240, { steps: 5 }); await page.mouse.up();
-  await expect(page.getByRole("toolbar", { name: "Style inspector" })).toBeVisible();
+  const bar = page.getByRole("toolbar", { name: "Style inspector" });
+  await expect(bar).toBeVisible();
+  const port = bar.locator(".inspector-controls");
+  const scrollTo = (top: number) => port.evaluate((element, to) => { element.scrollTop = to; return element.scrollTop; }, top);
+  expect(await rewindBar(bar)).toBeGreaterThan(1);
 
-  const covered = await page.getByRole("button", { name: "More fill colors" }).evaluate((button) =>
-    Math.round(document.querySelector(".top-bar")!.getBoundingClientRect().bottom - button.getBoundingClientRect().top));
-  expect(covered, "640x360 leaves the palette button itself under the top bar").toBeGreaterThan(0);
+  // The panel is positioned against the bar so that the port cannot clip it, which also means the
+  // port does not carry it: left alone it would stay where it opened while its trigger scrolled
+  // away underneath. Both corners it hangs by are measured, before and after the scroll.
+  const hang = async (control: "fill" | "stroke") => {
+    const trigger = (await page.getByRole("button", { name: `More ${control} colors` }).boundingBox())!;
+    const panel = (await page.getByRole("group", { name: `More ${control} colors` }).boundingBox())!;
+    return { right: Math.round(panel.x + panel.width - (trigger.x + trigger.width)), gap: Math.round(trigger.y - (panel.y + panel.height)), top: Math.round(panel.y) };
+  };
+
+  // The stroke trigger stays inside the port over the whole of its scroll, so its panel stays
+  // open the whole way and is on its trigger at each end. The pointer is taken off the bar first:
+  // a chip lifts a pixel under it, and the scroll is about to move a different one there.
+  await page.getByRole("button", { name: "More stroke colors" }).click();
+  await page.mouse.move(4, 300);
+  const stroke = page.getByRole("group", { name: "More stroke colors" });
+  await expect(stroke).toBeVisible();
+  // Polled, here and below: the panel eases in over 140ms, and a box read part-way is not its place.
+  await expect.poll(() => hang("stroke"), { message: "the stroke panel as it opens" }).toMatchObject({ right: 0, gap: 8 });
+  expect(await scrollTo(20)).toBe(20);
+  await expect.poll(() => hang("stroke"), { message: "the stroke panel after a short scroll" }).toMatchObject({ right: 0, gap: 8 });
+  await port.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => hang("stroke"), { message: "the stroke panel at the end of the scroll" }).toMatchObject({ right: 0, gap: 8 });
+  expect((await hang("stroke")).top, "the stroke panel still inside the window").toBeGreaterThanOrEqual(0);
+  expect((await readDisclosure(stroke)).unreachable, "every stroke chip reachable where the scroll left the panel").toEqual([]);
+  await page.getByRole("button", { name: "More stroke colors" }).click();
+  await expect(stroke).toHaveCount(0);
+
+  // The fill trigger is in the rows the scroll takes out of the port. Its panel follows for as
+  // long as it has somewhere to be, and closes rather than hang off a button nobody can see or be
+  // carried past the top of the window.
+  await rewindBar(bar);
+  await page.getByRole("button", { name: "More fill colors" }).click();
+  await page.mouse.move(4, 300);
+  const fill = page.getByRole("group", { name: "More fill colors" });
+  await expect(fill).toBeVisible();
+  expect(await scrollTo(20)).toBe(20);
+  await expect.poll(() => hang("fill"), { message: "the fill panel after a short scroll" }).toMatchObject({ right: 0, gap: 8 });
+  expect((await hang("fill")).top, "the fill panel still inside the window").toBeGreaterThanOrEqual(0);
+  await port.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect(fill, "the fill panel once its trigger has left the port").toHaveCount(0);
+  // Closing it this way drops nothing else: the bar and the selection it belongs to are still here.
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole("button", { name: "More fill colors" })).toHaveAttribute("aria-expanded", "false");
+
+  // And opened from a trigger the scroll has left at the top of the port, where a panel hung
+  // above it would start past the top of the window: the port gives the scroll back first, so the
+  // panel opens inside the window and on its trigger.
+  expect(await scrollTo(60)).toBe(60);
+  const raised = (await page.getByRole("button", { name: "More fill colors" }).boundingBox())!;
+  const shown = (await port.boundingBox())!;
+  expect(raised.y, "the fill trigger is inside the port, at its top").toBeGreaterThanOrEqual(shown.y);
+  expect(raised.y, "and too near the top of the window for the panel above it").toBeLessThan(96);
+  await page.getByRole("button", { name: "More fill colors" }).click();
+  await page.mouse.move(4, 300);
+  await expect(fill).toBeVisible();
+  await expect.poll(() => hang("fill"), { message: "the fill panel opened from a raised trigger" }).toMatchObject({ right: 0, gap: 8 });
+  expect((await hang("fill")).top, "the fill panel opened inside the window").toBeGreaterThanOrEqual(0);
+  expect(await port.evaluate((element) => element.scrollTop), "the scroll the port gave back").toBeLessThan(60);
+  expect((await readDisclosure(fill)).unreachable, "every fill chip reachable").toEqual([]);
 });
 
 test("handles mixed selections, rectangle-only corners, and recent custom colors", async ({ browserName, page }) => {
