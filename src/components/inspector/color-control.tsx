@@ -28,6 +28,7 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
   const popoverRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<number | null>(null);
+  const [hung, setHung] = useState<{ right: number; bottom: number } | null>(null);
   const [above, setAbove] = useState(false);
   const [below, setBelow] = useState(false);
   const popoverId = useId();
@@ -44,23 +45,56 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
 
-  // How much room the grid genuinely has. The disclosure grows upward from a trigger the wrapped
-  // bar can put anywhere, so no constant can say; and the ceiling is the bottom of the top bar
-  // rather than the top of the window, because a row grown past it is hit-testable but painted
-  // over. Measured off the trigger and off offsetHeight so the panel's opening transform cannot
-  // skew it.
+  // Where the panel hangs, and how much room the grid genuinely has there. Both come off the
+  // trigger, which the wrapped bar can put anywhere and which the bar's own scroll then moves.
+  // The panel is positioned against the bar rather than against this wrapper, because the groups
+  // scroll in a port that would otherwise clip it, so its place is the trigger's top right corner
+  // measured on the bar. The ceiling for its height is the bottom of the top bar rather than the
+  // top of the window, because a row grown past it is hit-testable but painted over. Measured off
+  // the trigger and off offsetHeight so the panel's opening transform cannot skew it - and its
+  // place off this wrapper, which is the trigger's box without the pixel a hovered chip lifts by.
   useLayoutEffect(() => {
-    const popover = popoverRef.current, grid = gridRef.current;
-    if (!open || !popover || !grid || !trigger) return;
+    const popover = popoverRef.current, grid = gridRef.current, wrap = wrapRef.current;
+    const port = wrap?.closest(".inspector-controls");
+    if (!open || !popover || !grid || !wrap || !trigger || !port) return;
+    const gap = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2")) || 0;
+    const ceiling = () => (document.querySelector(".top-bar")?.getBoundingClientRect().bottom ?? 0) + gap();
     const fit = () => {
-      const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2")) || 0;
-      const ceiling = (document.querySelector(".top-bar")?.getBoundingClientRect().bottom ?? 0) + gap;
       const chrome = popover.offsetHeight - grid.offsetHeight;
-      setRoom(Math.max(0, Math.round(trigger.getBoundingClientRect().top - gap - ceiling - chrome)));
+      const held = wrap.getBoundingClientRect();
+      const bar = popover.offsetParent?.getBoundingClientRect();
+      if (bar) setHung({ right: bar.right - held.right, bottom: bar.bottom - held.top + gap() });
+      setRoom(Math.max(0, Math.round(trigger.getBoundingClientRect().top - gap() - ceiling() - chrome)));
     };
+    // The bar's own scroll moves the trigger, and so does anything that reflows its groups. The
+    // panel goes with it until the trigger is out of the port, which leaves nothing on screen to
+    // hang a panel from.
+    const follow = () => {
+      const held = wrap.getBoundingClientRect(), shown = port.getBoundingClientRect();
+      if (held.bottom <= shown.top || held.top >= shown.bottom) setOpen(false); else fit();
+    };
+    // Opened from a trigger the scroll has left near the top of the port, the panel would start
+    // behind the top bar, or above the window altogether, with room for it a scroll away. So the
+    // port first gives back as much of that scroll as the panel is short by, and never so much
+    // that the trigger leaves the port at the other end. It is the one row the grid is always
+    // given that is measured here, the fit not having been handed over yet.
+    const held = wrap.getBoundingClientRect();
+    port.scrollTop -= Math.min(Math.max(0, ceiling() + popover.offsetHeight + gap() - held.top), port.getBoundingClientRect().bottom - held.bottom);
     fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    window.addEventListener("resize", follow);
+    port.addEventListener("scroll", follow, { passive: true });
+    // A group that joins or leaves a row can move the trigger without resizing anything.
+    const resized = typeof globalThis.ResizeObserver === "function" ? new ResizeObserver(follow) : null;
+    const watch = () => { for (const watched of [popover.offsetParent, port, ...port.children]) if (watched) resized?.observe(watched); };
+    const regrouped = new MutationObserver(() => { follow(); watch(); });
+    watch();
+    regrouped.observe(port, { childList: true });
+    return () => {
+      window.removeEventListener("resize", follow);
+      port.removeEventListener("scroll", follow);
+      resized?.disconnect();
+      regrouped.disconnect();
+    };
   }, [open, trigger, swatches.length]);
 
   // Whether that room was enough, re-read after the clamp lands and on every scroll: an edge that
@@ -103,7 +137,7 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
       role="group"
       aria-label={`More ${lowerLabel} colors`}
       ref={popoverRef}
-      style={room === null ? undefined : { "--disclosure-fit": `${room}px` } as CSSProperties}
+      style={room === null || !hung ? undefined : { "--disclosure-fit": `${room}px`, "--disclosure-right": `${hung.right}px`, "--disclosure-bottom": `${hung.bottom}px` } as CSSProperties}
     >
       <span className="color-popover-heading">{label}</span>
       {/* Closing on pick keeps the chip that just moved up into the row on show from reflowing
