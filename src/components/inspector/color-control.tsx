@@ -55,8 +55,8 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
   // place off this wrapper, which is the trigger's box without the pixel a hovered chip lifts by.
   useLayoutEffect(() => {
     const popover = popoverRef.current, grid = gridRef.current, wrap = wrapRef.current;
-    if (!open || !popover || !grid || !wrap || !trigger) return;
-    const port = wrap.closest(".inspector-controls");
+    const port = wrap?.closest(".inspector-controls");
+    if (!open || !popover || !grid || !wrap || !trigger || !port) return;
     const gap = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2")) || 0;
     const ceiling = () => (document.querySelector(".top-bar")?.getBoundingClientRect().bottom ?? 0) + gap();
     const fit = () => {
@@ -66,22 +66,35 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
       if (bar) setHung({ right: bar.right - held.right, bottom: bar.bottom - held.top + gap() });
       setRoom(Math.max(0, Math.round(trigger.getBoundingClientRect().top - gap() - ceiling() - chrome)));
     };
-    // The bar's own scroll moves the trigger, and the panel goes with it for as long as it has
-    // somewhere to be: a trigger scrolled out of the port has nothing left on screen to hang a
-    // panel from, and a panel carried past the top of the window is one nobody can press.
+    // The bar's own scroll moves the trigger, and so does anything that reflows its groups. The
+    // panel goes with it until the trigger is out of the port, which leaves nothing on screen to
+    // hang a panel from.
     const follow = () => {
-      const held = wrap.getBoundingClientRect(), shown = port!.getBoundingClientRect();
-      if (held.bottom <= shown.top || held.top >= shown.bottom || held.top - gap() - popover.offsetHeight < 0) setOpen(false); else fit();
+      const held = wrap.getBoundingClientRect(), shown = port.getBoundingClientRect();
+      if (held.bottom <= shown.top || held.top >= shown.bottom) setOpen(false); else fit();
     };
     // Opened from a trigger the scroll has left near the top of the port, the panel would start
     // behind the top bar, or above the window altogether, with room for it a scroll away. So the
-    // port first gives back as much of that scroll as the panel is short by. It is the one row
-    // the grid is always given that is measured here, the fit not having been handed over yet.
-    if (port) port.scrollTop -= Math.max(0, ceiling() + popover.offsetHeight + gap() - wrap.getBoundingClientRect().top);
+    // port first gives back as much of that scroll as the panel is short by, and never so much
+    // that the trigger leaves the port at the other end. It is the one row the grid is always
+    // given that is measured here, the fit not having been handed over yet.
+    const held = wrap.getBoundingClientRect();
+    port.scrollTop -= Math.min(Math.max(0, ceiling() + popover.offsetHeight + gap() - held.top), port.getBoundingClientRect().bottom - held.bottom);
     fit();
-    window.addEventListener("resize", fit);
-    port?.addEventListener("scroll", follow, { passive: true });
-    return () => { window.removeEventListener("resize", fit); port?.removeEventListener("scroll", follow); };
+    window.addEventListener("resize", follow);
+    port.addEventListener("scroll", follow, { passive: true });
+    // A group that joins or leaves a row can move the trigger without resizing anything.
+    const resized = typeof globalThis.ResizeObserver === "function" ? new ResizeObserver(follow) : null;
+    const watch = () => { for (const watched of [popover.offsetParent, port, ...port.children]) if (watched) resized?.observe(watched); };
+    const regrouped = new MutationObserver(() => { follow(); watch(); });
+    watch();
+    regrouped.observe(port, { childList: true });
+    return () => {
+      window.removeEventListener("resize", follow);
+      port.removeEventListener("scroll", follow);
+      resized?.disconnect();
+      regrouped.disconnect();
+    };
   }, [open, trigger, swatches.length]);
 
   // Whether that room was enough, re-read after the clamp lands and on every scroll: an edge that

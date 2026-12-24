@@ -695,6 +695,13 @@ test.describe("the floating bar's own scroll", () => {
   }
 });
 
+/** Where an open panel hangs from the button that opened it: the right edges they share, and the gap between them. */
+async function panelHang(page: Page, control: "fill" | "stroke") {
+  const trigger = (await page.getByRole("button", { name: `More ${control} colors` }).boundingBox())!;
+  const panel = (await page.getByRole("group", { name: `More ${control} colors` }).boundingBox())!;
+  return { right: Math.round(panel.x + panel.width - (trigger.x + trigger.width)), gap: Math.round(trigger.y - (panel.y + panel.height)), top: Math.round(panel.y) };
+}
+
 test("keeps an open palette on its trigger while the bar scrolls, or closes it", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
   await page.setViewportSize({ width: 360, height: 600 });
@@ -711,11 +718,7 @@ test("keeps an open palette on its trigger while the bar scrolls, or closes it",
   // The panel is positioned against the bar so that the port cannot clip it, which also means the
   // port does not carry it: left alone it would stay where it opened while its trigger scrolled
   // away underneath. Both corners it hangs by are measured, before and after the scroll.
-  const hang = async (control: "fill" | "stroke") => {
-    const trigger = (await page.getByRole("button", { name: `More ${control} colors` }).boundingBox())!;
-    const panel = (await page.getByRole("group", { name: `More ${control} colors` }).boundingBox())!;
-    return { right: Math.round(panel.x + panel.width - (trigger.x + trigger.width)), gap: Math.round(trigger.y - (panel.y + panel.height)), top: Math.round(panel.y) };
-  };
+  const hang = (control: "fill" | "stroke") => panelHang(page, control);
 
   // The stroke trigger stays inside the port over the whole of its scroll, so its panel stays
   // open the whole way and is on its trigger at each end. The pointer is taken off the bar first:
@@ -767,6 +770,105 @@ test("keeps an open palette on its trigger while the bar scrolls, or closes it",
   expect((await hang("fill")).top, "the fill panel opened inside the window").toBeGreaterThanOrEqual(0);
   expect(await port.evaluate((element) => element.scrollTop), "the scroll the port gave back").toBeLessThan(60);
   expect((await readDisclosure(fill)).unreachable, "every fill chip reachable").toEqual([]);
+});
+
+// A phone on its side with the browser's own chrome showing. The port is one row tall there, and the
+// room the stroke panel would like above its trigger is more than the port has below it, so the
+// scroll handed back on open must stop while the trigger is still in the port.
+for (const { width, height } of [{ width: 640, height: 280 }, { width: 640, height: 305 }]) {
+  test(`opens the stroke palette from a scrolled ${width}x${height} bar and keeps it open`, async ({ browserName, page }) => {
+    test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+    await page.keyboard.press("r");
+    await page.mouse.move(120, 150); await page.mouse.down(); await page.mouse.move(240, 240, { steps: 5 }); await page.mouse.up();
+    const bar = page.getByRole("toolbar", { name: "Style inspector" });
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width, height });
+    expect(await rewindBar(bar)).toBeGreaterThan(1);
+
+    const disclose = page.getByRole("button", { name: "More stroke colors" });
+    const popover = page.getByRole("group", { name: "More stroke colors" });
+    const frame = (await bar.locator(".inspector-controls").boundingBox())!;
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+    const below = (await disclose.boundingBox())!.y + 28 - (frame.y + frame.height);
+    expect(below, "the stroke trigger starts out below the port").toBeGreaterThan(0);
+    await page.mouse.wheel(0, Math.ceil(below) + 20);
+    await expect.poll(() => insidePort(disclose), { message: "the stroke trigger wheeled into view" }).toBe(true);
+
+    for (const way of ["pointer", "keyboard"]) {
+      if (way === "pointer") await disclose.click();
+      else { await disclose.focus(); await page.keyboard.press("Enter"); }
+      await page.mouse.move(4, height / 2);
+      // Long enough for the scroll the open handed back to have been heard, which is what closed it.
+      await page.waitForTimeout(300);
+      await expect(popover, `opened by ${way}`).toBeVisible();
+      expect(await insidePort(disclose), `opened by ${way}: the trigger wholly inside the port`).toBe(true);
+      expect(await panelHang(page, "stroke"), `opened by ${way}: on its trigger`).toMatchObject({ right: 0, gap: 8 });
+      expect((await readDisclosure(popover)).unreachable, `opened by ${way}: every chip reachable`).toEqual([]);
+      await page.keyboard.press("Escape");
+      if (way === "pointer") await expect(popover).toHaveCount(0);
+    }
+  });
+}
+
+test("scrolls the palette inside the room a wide but short window leaves it", async ({ browserName, page }) => {
+  test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
+  await page.setViewportSize({ width: 800, height: 280 });
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+  await page.keyboard.press("r");
+  await page.mouse.move(120, 90); await page.mouse.down(); await page.mouse.move(240, 180, { steps: 5 }); await page.mouse.up();
+  await expect(page.getByRole("toolbar", { name: "Style inspector" })).toBeVisible();
+  await page.getByRole("button", { name: "More fill colors" }).click();
+  const popover = page.getByRole("group", { name: "More fill colors" });
+  for (const color of CUSTOM_COLORS) await pickCustomColor(page, "Custom fill color", color);
+
+  const shown = await readDisclosure(popover);
+  expect(shown.chips, "five recents, five curated and the eyedropper").toBe(11);
+  expect(shown.unreachable, "every chip reachable").toEqual([]);
+  await rewind(popover);
+  await expect.poll(() => markPlacement(popover)).toEqual({ edges: ["below"], overdrawn: [], covered: [] });
+  await popover.getByRole("button", { name: "Set fill to recent color #123456" }).click();
+  await expect.poll(async () => Object.values(await readStoredElements(page)).at(0)?.fillColor).toBe("#123456");
+});
+
+test("keeps an open palette on its trigger when the selection reflows the bar", async ({ browserName, page }) => {
+  test.skip(browserName !== "chromium", "One engine is enough for a layout budget.");
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+  await page.keyboard.press("r");
+  await page.mouse.move(150, 180); await page.mouse.down(); await page.mouse.move(280, 260, { steps: 5 }); await page.mouse.up();
+  await page.keyboard.press("e");
+  await page.mouse.move(480, 180); await page.mouse.down(); await page.mouse.move(610, 260, { steps: 5 }); await page.mouse.up();
+  const canvas = page.getByRole("main", { name: "Draftspace infinite canvas" });
+  const bar = page.getByRole("toolbar", { name: "Style inspector" });
+
+  // Sideways at 1440, where the group that arrives joins the one row there is, and upward at 800,
+  // where it wraps onto a row of its own beneath the stroke trigger.
+  for (const { width, control } of [{ width: 1440, control: "fill" }, { width: 800, control: "stroke" }] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    // The canvas eases to its new width, and a press sent before it gets there lands beside it.
+    await expect.poll(async () => (await canvas.boundingBox())!.width).toBe(width);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(545, 220);
+    await expect(bar.getByText("Ellipse", { exact: true })).toBeVisible();
+    const disclose = page.getByRole("button", { name: `More ${control} colors` });
+    await disclose.click();
+    await page.mouse.move(4, 400);
+    await expect.poll(() => panelHang(page, control), { message: `${control} at ${width}: as it opens` }).toMatchObject({ right: 0, gap: 8 });
+    const offset = async () => { const frame = (await bar.boundingBox())!, held = (await disclose.boundingBox())!; return { x: frame.x + frame.width - held.x, y: frame.y + frame.height - held.y }; };
+    const before = await offset();
+
+    await page.keyboard.press("Control+a");
+    await expect(bar.getByText("2 mixed shapes", { exact: true })).toBeVisible();
+    const after = await offset();
+    expect(Math.hypot(after.x - before.x, after.y - before.y), `${control} at ${width}: how far the reflow moved the trigger on the bar`).toBeGreaterThan(20);
+    await expect.poll(() => panelHang(page, control), { message: `${control} at ${width}: after the reflow` }).toMatchObject({ right: 0, gap: 8 });
+    await disclose.click();
+  }
 });
 
 test("handles mixed selections, rectangle-only corners, and recent custom colors", async ({ browserName, page }) => {

@@ -314,7 +314,20 @@ button { color: inherit; }
 .color-popover-more, .inspector-more { width: 0; height: 0; border-inline: 4px solid transparent; }
 .color-popover-more[data-edge="above"], .inspector-more[data-edge="above"] { border-bottom: 5px solid currentcolor; }
 .color-popover-more[data-edge="below"], .inspector-more[data-edge="below"] { border-top: 5px solid currentcolor; }
-.color-popover .color-row { display: grid; grid-template-columns: repeat(6, 28px); gap: var(--space-2); }
+/* Its height is whatever room is genuinely left above the trigger, measured on open rather than
+   stated here: a row grown upward lands under the fixed top bar, where it is hit-testable but
+   painted over, and where the trigger sits depends on how the bar happened to wrap - so no
+   constant can express it. `--disclosure-fit` carries the measurement; the floor below it is
+   the one row a short phone has always had, so a viewport with no room to spare is no worse
+   than before and a tall one shows the whole grid without scrolling at all. The scrollbar stays
+   hidden - a classic one is drawn inside the popover, and 196px of chips plus a 15px gutter no
+   longer clears the window at a phone's width - so `.color-popover-more` is what says the grid
+   holds more than its port is showing. */
+.color-popover .color-row {
+  display: grid; grid-template-columns: repeat(6, 28px); gap: var(--space-2);
+  max-height: max(calc(28px + var(--space-1) * 2), var(--disclosure-fit, 0px));
+  margin-inline: calc(var(--space-1) * -1); padding: var(--space-1); overflow-y: auto; scrollbar-width: none;
+}
 .segmented-control { display: flex; gap: 2px; padding: var(--space-1); background: var(--wash); border-radius: var(--radius-sm); }
 .segmented-control button { display: grid; min-width: 32px; height: 30px; place-items: center; padding: 0 var(--space-2); color: var(--muted); border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; font-family: var(--font-mono), monospace; font-size: var(--text-sm); }
 .segmented-control button:hover { color: var(--ink); background: rgb(255 255 255 / .7); }
@@ -499,20 +512,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
      (its `transform` and `backdrop-filter` each make it the containing block, so the popover
      lands above the bar's whole wrapped height, off the top of the window), and centring on the
      trigger just moves the overflow to the right-hand end. */
-  /* Its height is whatever room is genuinely left above the trigger, measured on open rather than
-     stated here: a row grown upward lands under the fixed top bar, where it is hit-testable but
-     painted over, and where the trigger sits depends on how the bar happened to wrap - so no
-     constant can express it. `--disclosure-fit` carries the measurement; the floor below it is
-     the one row a short phone has always had, so a viewport with no room to spare is no worse
-     than before and a tall one shows the whole grid without scrolling at all. The scrollbar stays
-     hidden - a classic one is drawn inside the popover, and 196px of chips plus a 15px gutter no
-     longer clears the window at the widths above - so `.color-popover-more` is what says the grid
-     holds more than its port is showing. */
-  .color-popover .color-row {
-    grid-template-columns: repeat(5, 28px);
-    max-height: max(calc(28px + var(--space-1) * 2), var(--disclosure-fit, 0px));
-    padding-block: var(--space-1); overflow-y: auto; scrollbar-width: none;
-  }
+  .color-popover .color-row { grid-template-columns: repeat(5, 28px); }
   .collaboration-backdrop { padding: calc(var(--space-6) * 2) var(--space-2) var(--space-2); }.share-room-dialog { width: 100%; max-height: calc(100svh - var(--space-6) * 3); }.invite-code-block { grid-template-columns: 1fr; }.invite-code-block > button { grid-column: 1; grid-row: 3; width: max-content; margin-top: var(--space-2); }.join-room-panel { padding: var(--space-4); }.join-room-panel footer { flex-direction: column; align-items: center; gap: var(--space-2); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
