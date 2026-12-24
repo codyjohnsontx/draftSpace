@@ -314,7 +314,7 @@ button { color: inherit; }
 .color-popover-more, .inspector-more { width: 0; height: 0; border-inline: 4px solid transparent; }
 .color-popover-more[data-edge="above"], .inspector-more[data-edge="above"] { border-bottom: 5px solid currentcolor; }
 .color-popover-more[data-edge="below"], .inspector-more[data-edge="below"] { border-top: 5px solid currentcolor; }
-/* Its height is whatever room is genuinely left above the trigger, measured on open rather than
+/* Its height is whatever room is genuinely left above the trigger, measured while it is open rather than
    stated here: a row grown upward lands under the fixed top bar, where it is hit-testable but
    painted over, and where the trigger sits depends on how the bar happened to wrap - so no
    constant can express it. `--disclosure-fit` carries the measurement; the floor below it is
