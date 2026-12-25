@@ -30,6 +30,28 @@
   --paper-high: #fffdfa;
   --blur: blur(16px);
 
+  /* The ground the board is drawn on: paper lit from the top of the window and falling off
+     toward the bottom corners, under a grain. It is a CSS background behind a transparent
+     canvas rather than something the renderer paints, which is what makes it the same on
+     every display: the browser rasterises it at the device's own pixel ratio, the renderer
+     spends no draw call on it, and it can be re-tuned from here like everything else.
+     The middle stop is `--canvas` itself and sits past the centre of the window, so the one
+     thing read on bare ground - the empty board's hint - is never on anything darker than the
+     ground `--muted` was measured against.
+     The grain is a mask, not a picture: the tile carries only alpha, and the ink it lets
+     through is `--grain-ink`, so no colour is baked into the image. Its noise is defined in
+     CSS pixels, so the texture is the same physical size at 1x, 2x and 3x; `stitchTiles`
+     makes the tile seamless. Only the darker half of the noise is kept, which leaves most
+     of the tile clear and moves the ground's average by under one level. */
+  --ground-lit: #fdfbf6;
+  --ground-deep: #e9e2d2;
+  --ground: radial-gradient(120% 90% at 50% 0%, var(--ground-lit) 0%, var(--canvas) 62%, var(--ground-deep) 100%);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='grain' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='2' intercept='-1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23grain)'/%3E%3C/svg%3E");
+  --grain-ink: rgb(var(--ink-rgb) / .09);
+  /* The guide a drag is aligned against. It replaces the dot stipple, and unlike the stipple
+     it is not part of the ground: it is drawn only while something is being dragged. */
+  --guide-line: rgb(var(--ink-rgb) / .06);
+
   /* Terracotta, one base. `deep` is the readable weight on paper, `strong` the pressed
      weight of a filled button. */
   --accent-rgb: 184 95 63;
@@ -119,11 +141,19 @@ button, input { font: inherit; }
 button { color: inherit; }
 
 .draftspace-shell, .canvas-workspace { position: relative; width: 100vw; height: 100svh; overflow: hidden; }
-.draftspace-shell { --inspector-reserve: 0px; }
+/* The ground belongs to the shell rather than the workspace: the workspace narrows when the
+   inspector docks, and a ground that ended at its edge would leave a seam down the window. */
+.draftspace-shell { --inspector-reserve: 0px; background: var(--ground); }
+.draftspace-shell::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--grain-ink); -webkit-mask-image: var(--grain); mask-image: var(--grain); }
 .draftspace-shell[data-inspector-mode="sidebar"] { --inspector-reserve: 316px; }
 .canvas-workspace { width: calc(100vw - var(--inspector-reserve)); touch-action: none; user-select: none; transition: width .18s var(--ease); }
-.scene-canvas, .interaction-overlay, .remote-presence-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
-.scene-canvas { display: block; }
+.scene-canvas, .guide-canvas, .interaction-overlay, .remote-presence-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-canvas, .guide-canvas { display: block; }
+/* Under the scene, so the guide runs behind the shapes it is aligning. The fade is the
+   element's own opacity: the guide is drawn once when a drag starts and the compositor does
+   the rest, so fading it costs the renderer nothing. */
+.guide-canvas { pointer-events: none; opacity: 0; transition: opacity .18s var(--ease); }
+.guide-canvas[data-active] { opacity: 1; }
 .interaction-overlay { pointer-events: none; overflow: visible; }
 .remote-presence-overlay { z-index: var(--z-overlay); overflow: visible; pointer-events: none; }
 .remote-selection-frame { fill: none; stroke: var(--participant-color); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }

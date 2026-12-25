@@ -1,6 +1,7 @@
 import type { BoardDocument, Viewport } from "@/core/board/types";
 import { arrowsAtSource, arrowsAtTarget, type Bounds, type CanvasElement, type Connector, type Point, type ShapeType } from "@/core/elements/types";
 import { connectorPolyline, polylineMidpoint, type ElementPreview } from "@/core/connectors/routing";
+import type { CanvasTheme } from "./canvas-theme";
 import { shapePath } from "./shape-path";
 
 export interface ShapeDraft { type: ShapeType; bounds: Bounds }
@@ -16,6 +17,8 @@ export interface RenderSceneInput {
   elementPreview?: ElementPreview | null;
   canvasSize: { width: number; height: number };
   draftShape: ShapeDraft | null;
+  /** The app's own colours, read from the token layer by the caller. */
+  theme: CanvasTheme;
 }
 
 export interface RenderSceneResult { renderedElementCount: number }
@@ -26,7 +29,7 @@ const CONNECTOR_DASH: Record<Connector["kind"], number[]> = { sync: [], async: [
 export const boardConnectors = (board: Pick<BoardDocument, "connectorIds" | "connectors">): Connector[] =>
   board.connectorIds.flatMap((id) => board.connectors[id] ? [board.connectors[id]] : []);
 
-function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, connector: Connector, preview?: ElementPreview | null): void {
+function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, connector: Connector, theme: CanvasTheme, preview?: ElementPreview | null): void {
   const points = connectorPolyline(board, connector, preview);
   if (!points || points.length < 2) return;
   context.globalAlpha = 1;
@@ -46,7 +49,7 @@ function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, 
   if (connector.label && named) {
     // A name sits off the line rather than on it: above a horizontal run, beside a vertical one.
     const offset = connector.strokeWidth / 2 + 4;
-    context.fillStyle = "#6b6459";
+    context.fillStyle = theme.mutedInk;
     context.font = "600 11px system-ui, sans-serif";
     context.textAlign = named.horizontal ? "center" : "left";
     context.textBaseline = named.horizontal ? "bottom" : "middle";
@@ -73,40 +76,16 @@ function drawArrowhead(context: CanvasRenderingContext2D, fromPoint: Point, tip:
   context.fill();
 }
 
-export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape }: RenderSceneInput): RenderSceneResult {
+export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape, theme }: RenderSceneInput): RenderSceneResult {
   const { width, height } = canvasSize;
+  // The canvas is cleared, not filled: the ground is a CSS background behind it (`--ground` in
+  // `globals.css`), so the scene pays nothing for it and it is the same on every display.
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#f7f4ed";
-  context.fillRect(0, 0, width, height);
-
-  const { backgroundPattern, gridSize } = board.preferences;
-  if (backgroundPattern !== "none") {
-    const spacing = gridSize * viewport.zoom;
-    if (spacing >= 7) {
-      const offsetX = ((viewport.x % spacing) + spacing) % spacing;
-      const offsetY = ((viewport.y % spacing) + spacing) % spacing;
-      context.strokeStyle = "rgba(70, 65, 58, .11)";
-      context.fillStyle = "rgba(70, 65, 58, .20)";
-      context.lineWidth = 1;
-      if (backgroundPattern === "dots") {
-        for (let x = offsetX; x < width; x += spacing) {
-          for (let y = offsetY; y < height; y += spacing) {
-            context.beginPath(); context.arc(x, y, 1, 0, Math.PI * 2); context.fill();
-          }
-        }
-      } else {
-        context.beginPath();
-        for (let x = offsetX; x < width; x += spacing) { context.moveTo(x, 0); context.lineTo(x, height); }
-        for (let y = offsetY; y < height; y += spacing) { context.moveTo(0, y); context.lineTo(width, y); }
-        context.stroke();
-      }
-    }
-  }
 
   context.save();
   context.translate(viewport.x, viewport.y);
   context.scale(viewport.zoom, viewport.zoom);
-  for (const connector of connectors ?? boardConnectors(board)) drawConnector(context, board, connector, elementPreview);
+  for (const connector of connectors ?? boardConnectors(board)) drawConnector(context, board, connector, theme, elementPreview);
   let renderedElementCount = 0;
   for (const element of elements) {
     if (element.hidden) continue;
@@ -121,7 +100,7 @@ export function renderScene({ context, board, viewport, elements, connectors, el
     context.stroke();
     if (element.label) {
       context.setLineDash([]);
-      context.fillStyle = "#292724";
+      context.fillStyle = theme.ink;
       context.font = "600 13px system-ui, sans-serif";
       context.textAlign = "center";
       context.textBaseline = "middle";
@@ -130,8 +109,8 @@ export function renderScene({ context, board, viewport, elements, connectors, el
   }
   if (draftShape) {
     context.globalAlpha = .72;
-    context.fillStyle = "#ead9cc";
-    context.strokeStyle = "#b85f3f";
+    context.fillStyle = theme.draftFill;
+    context.strokeStyle = theme.draftStroke;
     context.lineWidth = 2 / viewport.zoom;
     context.setLineDash([6 / viewport.zoom, 4 / viewport.zoom]);
     shapePath(context, draftShape.type, draftShape.bounds, draftShape.type === "rectangle" ? 10 : 0);

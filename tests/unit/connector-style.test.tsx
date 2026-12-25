@@ -7,6 +7,7 @@ import { CONNECTOR_LABEL_MAX_LENGTH } from "@/core/elements/types";
 import { connectorSchema } from "@/schemas/board-schema";
 import { connectorPolyline, polylineMidpoint } from "@/core/connectors/routing";
 import { renderScene } from "@/core/rendering/render-scene";
+import { testCanvasTheme } from "../helpers/canvas-theme";
 import { StyleInspector } from "@/components/inspector/style-inspector";
 import { applyConnectorPreview } from "@/features/inspector/style-values";
 import { emptyHistory } from "@/features/history/history";
@@ -117,7 +118,7 @@ describe("previewing an edge style", () => {
     const context = drawingContext({ strokeColors, dashes });
     const board = useBoardStore.getState().board!;
     const previewed = [{ ...edge(firstId), strokeColor: "#7b5f86", kind: "async" as const }];
-    renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], connectors: previewed, canvasSize: { width: 600, height: 400 }, draftShape: null });
+    renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], connectors: previewed, canvasSize: { width: 600, height: 400 }, draftShape: null, theme: testCanvasTheme });
     expect(strokeColors).toContain("#7b5f86");
     expect(strokeColors).not.toContain("#b85f3f");
     // The kind is the dash pattern, so previewing one shows the line it will become.
@@ -147,7 +148,7 @@ describe("where an edge's name is drawn", () => {
     const board = useBoardStore.getState().board!;
     const names = (connector: typeof board.connectors[string]) => {
       const context = drawingContext();
-      renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], connectors: [connector], canvasSize: { width: 800, height: 600 }, draftShape: null });
+      renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], connectors: [connector], canvasSize: { width: 800, height: 600 }, draftShape: null, theme: testCanvasTheme });
       return vi.mocked(context.fillText).mock.calls.filter(([text]) => text === "publishes");
     };
     const route = connectorPolyline(board, edge(firstId))!;

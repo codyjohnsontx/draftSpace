@@ -26,7 +26,7 @@ export function createBoard(name = "Untitled board"): BoardDocument {
     updatedAt: timestamp,
     stateId: newId(),
     viewport: { x: 0, y: 0, zoom: 1 },
-    preferences: { backgroundPattern: "dots", gridSize: 20, snapToGrid: false, restoreViewport: true },
+    preferences: { backgroundPattern: "grid", gridSize: 20, snapToGrid: false, restoreViewport: true },
     elementIds: [],
     elements: {},
     connectorIds: [],

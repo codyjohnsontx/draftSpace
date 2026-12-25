@@ -10,7 +10,7 @@ The 100- and 500-element fixtures run once per layout. Each 1,000-element fixtur
 
 ## Measurements
 
-- `scene-render`: synchronous Canvas 2D work inside `renderScene`, including background, connectors, elements, and draft.
+- `scene-render`: synchronous Canvas 2D work inside `renderScene`: connectors, elements, and draft. The ground is a CSS background and the drag guide has its own canvas, so neither is in this figure.
 - `point-hit-test`: the reverse-layer selection scan on pointer-down.
 - `connect-pick`: the reverse-layer anchor scan on every pointer move while the connector tool is armed; hovering empty canvas visits every element.
 - `marquee-select`: the full-containment scan when a marquee commits.

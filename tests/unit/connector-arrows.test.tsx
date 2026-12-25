@@ -6,6 +6,7 @@ import { parseBoardCommand } from "@/core/commands/board-command";
 import { connectorPolyline } from "@/core/connectors/routing";
 import { arrowsAtSource, arrowsAtTarget, DEFAULT_CONNECTOR_ARROWS, type Connector, type Point } from "@/core/elements/types";
 import { arrowheadSize, renderScene } from "@/core/rendering/render-scene";
+import { testCanvasTheme } from "../helpers/canvas-theme";
 import { StyleInspector } from "@/components/inspector/style-inspector";
 import { emptyHistory } from "@/features/history/history";
 import { migrateStoredBoard } from "@/migrations/board-migrations";
@@ -41,7 +42,7 @@ function drawnHeads(board: BoardDocument): Head[] {
       if (closed && subpath.length === 3) heads.push({ tip: subpath[0], barbs: [subpath[1], subpath[2]] });
     }),
   } as unknown as CanvasRenderingContext2D;
-  renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], canvasSize: { width: 800, height: 600 }, draftShape: null });
+  renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], canvasSize: { width: 800, height: 600 }, draftShape: null, theme: testCanvasTheme });
   return heads;
 }
 
