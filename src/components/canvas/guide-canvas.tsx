@@ -15,18 +15,18 @@ type Props = {
 };
 
 /**
- * The guide a drag is aligned against. It has a canvas of its own, under the scene, for two
- * reasons: the scene never has to redraw to fade it, and it can be drawn at the display's true
- * pixel ratio rather than the capped one the scene renders at. It holds no bitmap between
- * drags - the canvas is sized when a drag starts and emptied once the guide has faded out.
- */
-/**
  * How long after a drag ends the bitmap is let go. It only has to outlast the fade in
  * `.guide-canvas`; a timer rather than `transitionend` because that event is not sent when the
  * fade is cut short, and with reduced motion it is cut to nothing.
  */
 const RELEASE_AFTER_MS = 400;
 
+/**
+ * The guide a drag is aligned against. It has a canvas of its own, under the scene, for two
+ * reasons: the scene never has to redraw to fade it, and it can be drawn at the display's true
+ * pixel ratio rather than the capped one the scene renders at. It holds no bitmap between
+ * drags - the canvas is sized when a drag starts and emptied once the guide has faded out.
+ */
 export function GuideCanvas({ active, viewport, width, height }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const color = useRef<string | null>(null);

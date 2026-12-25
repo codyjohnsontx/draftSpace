@@ -259,7 +259,7 @@ export function CanvasWorkspace() {
         a shape through a move or a resize rather than snapping to it on release. */}
     <GuideCanvas active={guideActive} viewport={viewport} width={size.width} height={size.height} />
     <SceneCanvas board={board} viewport={viewport} elements={renderedElements} connectors={renderedConnectors} elementPreview={elementPreview} width={size.width} height={size.height} draftShape={draftShape} />
-    {/* An element's anchors sit exactly where its resize handles do, so the connector tool puts the
+    {/* An element's anchors sit on its resize handles, or a lip below the south one, so the connector tool puts the
         selection frame away rather than drawing the two on top of each other - and a press near a
         corner then wires the shape instead of resizing it. */}
     <InteractionOverlay bounds={connect ? null : selectedBounds} marquee={marquee} snapBounds={snapPreview} connect={connect} connectors={connectorSelection} viewport={viewport} />

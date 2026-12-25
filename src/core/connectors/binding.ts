@@ -15,7 +15,7 @@ export const connectable = (element: CanvasElement): boolean => !element.hidden 
 
 export type PortAnchor = { side: PortSide; point: Point };
 
-/** The four anchor points of an element, on the box a connector anchors to. */
+/** The four anchor points of an element as the 2D canvas draws it: on its box, but for the south one, which is at the bottom of its lip. */
 export function elementPorts(element: CanvasElement): PortAnchor[] {
   const lip = shapeLip(element);
   return PORT_SIDES.map((side) => ({ side, point: portPoint(element, side, lip) }));
