@@ -129,6 +129,20 @@ test("the join screen stands on the board's ground", async ({ page }) => {
   expect(await ground(".join-room-page")).toEqual(board);
 });
 
+test("app text is set only in the 400, 600 and 700 weights", async ({ page }) => {
+  // Every element with text of its own, as the browser resolves it: `strong` is relative by default.
+  const strays = () => page.evaluate(() => Array.from(document.body.querySelectorAll<HTMLElement>("*"))
+    .filter((element) => element.checkVisibility() && Array.from(element.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()))
+    .map((element) => ({ text: element.textContent, weight: getComputedStyle(element).fontWeight }))
+    .filter(({ weight }) => !["400", "600", "700"].includes(weight)));
+  await openWithRectangle(page);
+  await expect(page.getByText("Draftspace", { exact: true })).toBeVisible();
+  expect(await strays()).toEqual([]);
+  await page.goto("/join");
+  await expect(page.getByText("Draftspace", { exact: true })).toBeVisible();
+  expect(await strays()).toEqual([]);
+});
+
 test.describe("at a device pixel ratio of 3", () => {
   test.use({ deviceScaleFactor: 3 });
 

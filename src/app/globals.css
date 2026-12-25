@@ -144,6 +144,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 body { margin: 0; color: var(--ink); background: var(--canvas); font-family: var(--font-sans), system-ui, sans-serif; font-size: var(--text-sm); }
 button, input { font: inherit; }
 button { color: inherit; }
+/* The browser default is `bolder`, which lands on 900 inside anything already bold. */
+b, strong { font-weight: var(--weight-bold); }
 
 .draftspace-shell, .canvas-workspace { position: relative; width: 100vw; height: 100svh; overflow: hidden; }
 /* The ground belongs to the shell rather than the workspace: the workspace narrows when the
