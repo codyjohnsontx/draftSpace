@@ -58,6 +58,10 @@
      app shell alone. The landing page's opaque, saturated buttons take a plain cast shadow
      and keep it in `src/app/landing/landing.css`. */
 
+  /* Physical weight, for the few things that are pressed rather than laid down: a solid lip
+     under the control, the same move a shape on the board makes with its extruded edge. */
+  --key-lip: 0 2px 0 rgb(var(--ink-rgb) / .45);
+
   --z-overlay: 4;    /* presence drawn over the canvas */
   --z-chrome: 10;    /* the rail and the viewport controls */
   --z-banner: 16;    /* what is true of the board right now */
@@ -342,7 +346,10 @@ button { color: inherit; }
   animation: rail-in .45s var(--ease) .08s both;
 }
 .tool { position: relative; width: 40px; height: 40px; }
-.tool.active { color: var(--accent-deep); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .15); }
+/* The tool in hand is the one thing on the rail with weight: an ink key standing on its own lip,
+   the way a shape stands on the board. It was an accent wash inside a 1px ring - a border by
+   another name, on the last piece of chrome that still drew one. */
+.tool.active { color: var(--paper-high); background: var(--ink); box-shadow: var(--key-lip); }
 .tool:disabled { opacity: .28; cursor: not-allowed; }
 .tooltip-anchor { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; }
 /* No `white-space: nowrap` here: it contradicted the max-width and spilled any description past
@@ -381,8 +388,12 @@ body:has(.tooltip-anchor:hover) .tooltip-anchor:focus-within:not(:hover) .app-to
 .viewport-controls .zoom-label { width: 48px; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .viewport-controls button.enabled { color: var(--accent-deep); background: var(--accent-soft); }
 
-.empty-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; animation: hint-in .5s ease .25s both; }
-.empty-hint p { margin: 0 0 var(--space-2); font-size: var(--text-lg); font-weight: var(--weight-medium); letter-spacing: -.02em; }
+/* The one line a new board says is set in the display tier, like the landing page's headline:
+   the first screen of the app and the first screen of the site are the same voice. `max-content`
+   because a box hung from `left: 50%` is otherwise offered half the canvas and wraps the
+   headline at a phone's width; the cap keeps it inside the window when it is that narrow. */
+.empty-hint { position: absolute; left: 50%; top: 50%; width: max-content; max-width: calc(100% - var(--space-6) * 2); transform: translate(-50%, -50%); text-align: center; pointer-events: none; animation: hint-in .5s ease .25s both; }
+.empty-hint p { margin: 0 0 var(--space-3); font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.02; letter-spacing: -.05em; }
 .empty-hint span { color: var(--muted); font-size: var(--text-md); }
 kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding: 0 var(--space-1); border: 1px solid var(--line); border-bottom-color: rgb(var(--ink-rgb) / .28); border-radius: var(--radius-xs); background: rgb(255 255 255 / .55); font-family: var(--font-mono), monospace; font-size: var(--text-xs); }
 .loading-canvas { display: grid; place-content: center; width: 100vw; height: 100svh; gap: var(--space-3); text-align: center; color: var(--muted); }
