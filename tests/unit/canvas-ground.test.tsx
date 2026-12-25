@@ -49,20 +49,17 @@ describe("the canvas ground", () => {
 describe("the drag guide", () => {
   it("is an 8pt grid at 100% and never crowds closer than that on screen", () => {
     expect(GUIDE_UNIT).toBe(8);
-    expect(guideStep(8, 1)).toBe(8);
-    expect(guideStep(8, 2.5)).toBe(8);
-    expect(guideStep(8, .5)).toBe(16);
-    expect(guideStep(8, .4)).toBe(32);
-    expect(guideStep(8, .1)).toBe(128);
-    // With snapping on it is the grid the drag lands on.
-    expect(guideStep(20, 1)).toBe(20);
-    for (const zoom of [.1, .25, .4, .75, 1, 1.15, 3, 8]) expect(guideStep(8, zoom) * zoom).toBeGreaterThanOrEqual(8);
+    expect(guideStep(1)).toBe(8);
+    expect(guideStep(2.5)).toBe(8);
+    expect(guideStep(.5)).toBe(16);
+    expect(guideStep(.4)).toBe(32);
+    expect(guideStep(.1)).toBe(128);
+    for (const zoom of [.1, .25, .4, .75, 1, 1.15, 3, 8]) expect(guideStep(zoom) * zoom).toBeGreaterThanOrEqual(8);
   });
 
-  it("falls back to its unit rather than looping on a spacing that can never be reached", () => {
-    expect(guideStep(0, 1)).toBe(GUIDE_UNIT);
-    expect(guideStep(8, 0)).toBe(GUIDE_UNIT);
-    expect(guideStep(Number.NaN, 1)).toBe(GUIDE_UNIT);
+  it("falls back to its unit rather than looping on a zoom that can never reach the spacing", () => {
+    expect(guideStep(0)).toBe(GUIDE_UNIT);
+    expect(guideStep(Number.NaN)).toBe(GUIDE_UNIT);
   });
 
   it("is one path and one fill however many lines it holds", () => {

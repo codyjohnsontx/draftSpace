@@ -103,6 +103,32 @@ test("the guide stays off when the board has it switched off", async ({ page }) 
   await page.mouse.up();
 });
 
+test("the guide stays an 8pt grid with snapping on", async ({ page }) => {
+  await openWithRectangle(page);
+  await page.getByRole("button", { name: "Snap to grid" }).click();
+  const guide = page.getByTestId("guide-canvas");
+  await page.mouse.move(360, 240); await page.mouse.down(); await page.mouse.move(400, 270, { steps: 4 });
+  await expect(guide).toHaveCSS("opacity", "1");
+  const { width, clientWidth, runs } = await guideRuns(guide, 4);
+  const whole = runs.filter((run) => run.start > 0 && run.start + run.length < width);
+  expect(whole.length).toBeGreaterThan(20);
+  expect((whole[1].start - whole[0].start) * clientWidth / width).toBe(8);
+  await page.mouse.up();
+});
+
+test("the join screen stands on the board's ground", async ({ page }) => {
+  const ground = (selector: string) => page.locator(selector).evaluate((element) => {
+    const before = getComputedStyle(element, "::before");
+    return { image: getComputedStyle(element).backgroundImage, ink: before.backgroundColor, grain: before.maskImage || before.getPropertyValue("-webkit-mask-image") };
+  });
+  await page.goto("/");
+  await expect(workspace(page)).toHaveAttribute("data-board-ready", "true");
+  const board = await ground(".draftspace-shell");
+  await page.goto("/join");
+  await expect(page.locator(".join-room-page")).toBeVisible();
+  expect(await ground(".join-room-page")).toEqual(board);
+});
+
 test.describe("at a device pixel ratio of 3", () => {
   test.use({ deviceScaleFactor: 3 });
 

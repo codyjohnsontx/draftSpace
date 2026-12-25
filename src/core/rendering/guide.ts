@@ -1,6 +1,6 @@
 import type { Viewport } from "@/core/board/types";
 
-/** The guide's unit in board units when nothing is snapping: an 8pt grid. */
+/** The guide's unit in board units: an 8pt grid. */
 export const GUIDE_UNIT = 8;
 
 /** The closest two guide lines may come on screen, in CSS pixels. */
@@ -11,9 +11,9 @@ const MIN_SCREEN_SPACING = 8;
  * out so the lines never crowd closer than they are at 100%: one fixed spacing reads as grain
  * at 40% and says nothing about scale at 250%, which is what the stipple this replaced did.
  */
-export function guideStep(unit: number, zoom: number): number {
-  if (!(unit > 0) || !(zoom > 0)) return GUIDE_UNIT;
-  let step = unit;
+export function guideStep(zoom: number): number {
+  if (!(zoom > 0)) return GUIDE_UNIT;
+  let step = GUIDE_UNIT;
   while (step * zoom < MIN_SCREEN_SPACING) step *= 2;
   return step;
 }

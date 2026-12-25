@@ -101,6 +101,20 @@ describe("hit testing", () => {
     expect(hitTestElements([diamond], { x: 170, y: 40 }, 0)?.type).toBe("diamond");
   });
 
+  it.each(["rectangle", "ellipse", "diamond"] as const)("takes a press on the visible lip of a raised %s, and none on a flat one", (type) => {
+    // An 8-unit lip under a 200x120 face at (260,180): the silhouette's lowest point is y=308.
+    const raised = createShape(type, { x: 260, y: 180, width: 200, height: 120 });
+    const flat = { ...raised, depth: 0 };
+    const lip = { x: 360, y: 305 };
+    expect(hitTestElements([raised], lip, 3)?.id).toBe(raised.id);
+    expect(hitTestElements([flat], lip, 3)).toBeNull();
+    expect(hitTestElements([raised], { x: 360, y: 309 }, 0)).toBeNull();
+    expect(hitTestElements([raised], { x: 360, y: 179 }, 0)).toBeNull();
+    // The sides are swept too: the face's widest point, one lip lower, and no wider.
+    expect(hitTestElements([raised], { x: 260, y: 248 }, 0)?.id).toBe(raised.id);
+    expect(hitTestElements([raised], { x: 259, y: 244 }, 0)).toBeNull();
+  });
+
   it("uses full containment for marquee selection", () => {
     const inside = rectangle("inside", { x: 10, y: 10, width: 20, height: 20 });
     const clipped = rectangle("clipped", { x: 90, y: 90, width: 20, height: 20 });

@@ -46,6 +46,12 @@ describe("what a connect gesture picks", () => {
     expect(connectPick([element], { x: 50, y: 30 }, 1)).toEqual({ elementId: element.id, port: "auto" });
   });
 
+  it("takes the element from its lip, away from the south port", () => {
+    const element = createShape("rectangle", { x: 0, y: 0, width: 200, height: 120 });
+    expect(connectPick([element], { x: 40, y: 125 }, 2)).toEqual({ elementId: element.id, port: "auto" });
+    expect(connectPick([{ ...element, depth: 0 }], { x: 40, y: 125 }, 2)).toBeNull();
+  });
+
   it("keeps the port reach a screen distance, so it does not grow as the canvas zooms out", () => {
     const element = rect(0, 0, 100, 60);
     const justOutside = { x: 100 + PORT_HIT_RADIUS + 1, y: 30 };

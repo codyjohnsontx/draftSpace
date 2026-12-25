@@ -10,8 +10,6 @@ type Props = {
   /** Whether something is being dragged. The guide is on screen only while it is. */
   active: boolean;
   viewport: Viewport;
-  /** The grid a drag is aligned against, in board units. */
-  unit: number;
   width: number;
   height: number;
 };
@@ -29,7 +27,7 @@ type Props = {
  */
 const RELEASE_AFTER_MS = 400;
 
-export function GuideCanvas({ active, viewport, unit, width, height }: Props) {
+export function GuideCanvas({ active, viewport, width, height }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const color = useRef<string | null>(null);
   const pixelRatio = useDevicePixelRatio();
@@ -42,8 +40,8 @@ export function GuideCanvas({ active, viewport, unit, width, height }: Props) {
     const deviceWidth = Math.max(1, Math.round(width * pixelRatio)); const deviceHeight = Math.max(1, Math.round(height * pixelRatio));
     if (canvas.width !== deviceWidth) canvas.width = deviceWidth;
     if (canvas.height !== deviceHeight) canvas.height = deviceHeight;
-    drawGuide({ context, viewport, width: deviceWidth, height: deviceHeight, step: guideStep(unit, viewport.zoom), pixelRatio, color: color.current ??= readCanvasTheme().guide });
-  }, [active, height, pixelRatio, unit, viewport, width]);
+    drawGuide({ context, viewport, width: deviceWidth, height: deviceHeight, step: guideStep(viewport.zoom), pixelRatio, color: color.current ??= readCanvasTheme().guide });
+  }, [active, height, pixelRatio, viewport, width]);
 
   // The bitmap is only worth holding while the guide can be seen.
   useEffect(() => {

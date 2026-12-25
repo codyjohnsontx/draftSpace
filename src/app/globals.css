@@ -12,7 +12,7 @@
   --ink-rgb: 41 39 36;
   --ink: rgb(var(--ink-rgb));
   /* .66, not a rounder number: it is the lowest alpha on this ramp that clears WCAG AA over
-     --canvas, the one opaque ground it is ever read on, at 4.72:1. The chrome has no single
+     --canvas, at 4.72:1. The chrome has no single
      ratio to state: --surface is .88 over whatever the board holds behind the blur, so its
      ground varies - 4.86:1 where paper shows through, 4.32:1 at its worst over black.
      The flat #716c64 this replaced measured 4.74:1, so the ramp costs no contrast. */
@@ -36,7 +36,7 @@
      every display: the browser rasterises it at the device's own pixel ratio, the renderer
      spends no draw call on it, and it can be re-tuned from here like everything else.
      The middle stop is `--canvas` itself and sits past the centre of the window, so the one
-     thing read on bare ground - the empty board's hint - is never on anything darker than the
+     thing read on the board's bare ground - the empty board's hint - is never on anything darker than the
      ground `--muted` was measured against.
      The grain is a mask, not a picture: the tile carries only alpha, and the ink it lets
      through is `--grain-ink`, so no colour is baked into the image. Its noise is defined in
@@ -149,7 +149,9 @@ button { color: inherit; }
 /* The ground belongs to the shell rather than the workspace: the workspace narrows when the
    inspector docks, and a ground that ended at its edge would leave a seam down the window. */
 .draftspace-shell { --inspector-reserve: 0px; background: var(--ground); }
-.draftspace-shell::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--grain-ink); -webkit-mask-image: var(--grain); mask-image: var(--grain); }
+.loading-canvas, .recovery-screen, .unsupported-browser-screen, .join-room-page { isolation: isolate; background: var(--ground); }
+.draftspace-shell::before, .loading-canvas::before, .recovery-screen::before, .unsupported-browser-screen::before, .join-room-page::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--grain-ink); -webkit-mask-image: var(--grain); mask-image: var(--grain); }
+.loading-canvas::before, .recovery-screen::before, .unsupported-browser-screen::before, .join-room-page::before { position: fixed; z-index: -1; }
 .draftspace-shell[data-inspector-mode="sidebar"] { --inspector-reserve: 316px; }
 .canvas-workspace { width: calc(100vw - var(--inspector-reserve)); touch-action: none; user-select: none; transition: width .18s var(--ease); }
 .scene-canvas, .guide-canvas, .interaction-overlay, .remote-presence-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -362,7 +364,7 @@ button { color: inherit; }
 .inspector-empty strong { font-size: var(--text-md); font-weight: var(--weight-medium); }
 .inspector-empty p { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
 
-.recovery-screen, .unsupported-browser-screen { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-6) calc(var(--space-6) * 2); background: var(--canvas); overflow: auto; }
+.recovery-screen, .unsupported-browser-screen { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-6) calc(var(--space-6) * 2); overflow: auto; }
 .unsupported-browser-content { width: min(100%, 620px); animation: recovery-in .35s var(--ease) both; }
 .unsupported-browser-content h1 { margin: 0; max-width: 590px; font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.02; letter-spacing: -.05em; }
 .unsupported-browser-note { padding-top: var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
@@ -474,8 +476,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
 .board-access-banner > svg { flex: none; }.board-access-banner strong { font-weight: var(--weight-bold); }
 .board-access-banner.took-over { background: var(--live-paper); color: var(--live-deep); }
 
-.join-room-page { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-4) calc(var(--space-6) * 2); background-color: var(--canvas); background-image: radial-gradient(circle, rgb(var(--ink-rgb) / .14) 1.2px, transparent 1.3px); background-size: 24px 24px; overflow-y: auto; }
-.join-room-page::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 44%, rgb(var(--canvas-rgb) / .1) 0, var(--canvas) 62%); }
+.join-room-page { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-4) calc(var(--space-6) * 2); overflow-y: auto; }
 .join-brand { position: fixed; z-index: 1; left: var(--space-6); top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: -.02em; }
 .join-room-panel { position: relative; z-index: 1; width: min(420px, calc(100vw - var(--space-6) * 2)); padding: var(--space-6); border: 0; border-radius: var(--radius-lg); background: var(--paper-raised); box-shadow: var(--elevation-3); backdrop-filter: var(--blur); animation: room-in .35s var(--ease) both; }
 .join-room-panel h1 { margin-top: var(--space-2); font-size: var(--text-xl); }.join-room-panel footer { display: flex; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); color: var(--muted); font-size: var(--text-xs); }.join-room-panel footer span { display: flex; align-items: center; gap: var(--space-1); }
