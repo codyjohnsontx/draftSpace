@@ -1,7 +1,9 @@
 import type { BoardDocument, Viewport } from "@/core/board/types";
-import { arrowsAtSource, arrowsAtTarget, type Bounds, type CanvasElement, type Connector, type Point, type ShapeType } from "@/core/elements/types";
+import { arrowsAtSource, arrowsAtTarget, shapeLip, type Bounds, type CanvasElement, type Connector, type Point, type ShapeType } from "@/core/elements/types";
+import { intersectsBounds, worldViewportBounds } from "@/core/geometry/visibility";
 import { connectorPolyline, polylineMidpoint, type ElementPreview } from "@/core/connectors/routing";
 import type { CanvasTheme } from "./canvas-theme";
+import { lipBandPath, lipEdgePath, silhouettePath } from "./shape-depth";
 import { shapePath } from "./shape-path";
 
 export interface ShapeDraft { type: ShapeType; bounds: Bounds }
@@ -19,6 +21,8 @@ export interface RenderSceneInput {
   draftShape: ShapeDraft | null;
   /** The app's own colours, read from the token layer by the caller. */
   theme: CanvasTheme;
+  /** Canvas pixels per CSS pixel. A shadow's blur and offset ignore the canvas transform, so they are scaled by hand. */
+  pixelRatio?: number;
 }
 
 export interface RenderSceneResult { renderedElementCount: number }
@@ -76,7 +80,51 @@ function drawArrowhead(context: CanvasRenderingContext2D, fromPoint: Point, tip:
   context.fill();
 }
 
-export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape, theme }: RenderSceneInput): RenderSceneResult {
+/** How far below a raised shape its shadow falls, and how soft its edge is, in board units. */
+const SHADOW_DROP = 10;
+const SHADOW_BLUR = 22;
+
+/**
+ * The shadows raised shapes cast on the paper, as one pass under everything else. Every
+ * silhouette in view goes into a single path that is filled once with a shadow, so the blur is
+ * paid for once a frame rather than once a shape. The fill that cast it is then erased by
+ * filling the same path again: the canvas is transparent over a CSS ground, so erasing leaves
+ * exactly the shadow, and nothing dark is left behind a shape that is itself translucent.
+ * Shapes are grouped by opacity so a faint shape casts a faint shadow.
+ */
+function drawCastShadows(context: CanvasRenderingContext2D, elements: readonly CanvasElement[], viewport: RenderSceneInput["viewport"], canvasSize: RenderSceneInput["canvasSize"], theme: CanvasTheme, pixelRatio: number): void {
+  const reach = SHADOW_DROP + SHADOW_BLUR;
+  const visible = worldViewportBounds(viewport, canvasSize, reach * viewport.zoom);
+  let groups: Map<number, CanvasElement[]> | null = null;
+  for (const element of elements) {
+    if (element.hidden || !shapeLip(element) || !intersectsBounds(element, visible)) continue;
+    groups ??= new Map();
+    const group = groups.get(element.opacity);
+    if (group) group.push(element); else groups.set(element.opacity, [element]);
+  }
+  if (!groups) return;
+  const scale = viewport.zoom * pixelRatio;
+  context.save();
+  context.fillStyle = theme.ink;
+  for (const [opacity, group] of groups) {
+    context.beginPath();
+    for (const element of group) silhouettePath(context, element, shapeLip(element));
+    context.globalAlpha = opacity;
+    context.shadowColor = theme.shadow;
+    context.shadowBlur = SHADOW_BLUR * scale;
+    context.shadowOffsetX = 0;
+    context.shadowOffsetY = SHADOW_DROP * scale;
+    context.fill();
+    context.globalAlpha = 1;
+    context.shadowColor = "transparent";
+    context.globalCompositeOperation = "destination-out";
+    context.fill();
+    context.globalCompositeOperation = "source-over";
+  }
+  context.restore();
+}
+
+export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape, theme, pixelRatio = 1 }: RenderSceneInput): RenderSceneResult {
   const { width, height } = canvasSize;
   // The canvas is cleared, not filled: the ground is a CSS background behind it (`--ground` in
   // `globals.css`), so the scene pays nothing for it and it is the same on every display.
@@ -85,16 +133,30 @@ export function renderScene({ context, board, viewport, elements, connectors, el
   context.save();
   context.translate(viewport.x, viewport.y);
   context.scale(viewport.zoom, viewport.zoom);
+  drawCastShadows(context, elements, viewport, canvasSize, theme, pixelRatio);
   for (const connector of connectors ?? boardConnectors(board)) drawConnector(context, board, connector, theme, elementPreview);
   let renderedElementCount = 0;
   for (const element of elements) {
     if (element.hidden) continue;
     renderedElementCount += 1;
     context.globalAlpha = element.opacity;
-    context.fillStyle = element.fillColor ?? "transparent";
-    context.strokeStyle = element.strokeColor;
+    context.strokeStyle = element.strokeColor ?? theme.ink;
     context.lineWidth = element.strokeWidth;
     context.setLineDash(element.strokeStyle === "dashed" ? [8, 6] : element.strokeStyle === "dotted" ? [2, 5] : []);
+    const lip = shapeLip(element);
+    if (lip && element.fillColor) {
+      // The edge the shape stands on: its own fill, darkened, and outlined like the face above it.
+      context.beginPath();
+      lipBandPath(context, element, lip);
+      context.fillStyle = element.fillColor;
+      context.fill();
+      context.fillStyle = theme.lipShade;
+      context.fill();
+      context.beginPath();
+      lipEdgePath(context, element, lip);
+      context.stroke();
+    }
+    context.fillStyle = element.fillColor ?? "transparent";
     shapePath(context, element.type, element, element.type === "rectangle" ? element.cornerRadius : 0);
     if (element.fillColor) context.fill();
     context.stroke();

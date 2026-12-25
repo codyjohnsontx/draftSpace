@@ -5,7 +5,7 @@
  * `src/app/globals.css` so the canvas and the chrome around it cannot drift apart.
  */
 export interface CanvasTheme {
-  /** A shape's label. */
+  /** A shape's label, and the outline of a shape that takes the board theme's ink. */
   ink: string;
   /** An edge's name, which sits beside the line rather than on a shape. */
   mutedInk: string;
@@ -14,6 +14,10 @@ export interface CanvasTheme {
   draftStroke: string;
   /** The guide a drag is aligned against. */
   guide: string;
+  /** Laid over a shape's own fill to make the darker edge it stands on. */
+  lipShade: string;
+  /** The shadow a raised shape casts on the paper. */
+  shadow: string;
 }
 
 /** Which custom property each colour is read from. */
@@ -23,4 +27,6 @@ export const CANVAS_THEME_TOKENS: Readonly<Record<keyof CanvasTheme, string>> = 
   draftFill: "--accent-soft",
   draftStroke: "--accent",
   guide: "--guide-line",
+  lipShade: "--shape-lip-shade",
+  shadow: "--shape-shadow",
 };

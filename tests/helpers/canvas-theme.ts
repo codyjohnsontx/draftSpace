@@ -10,4 +10,6 @@ export const testCanvasTheme: CanvasTheme = {
   draftFill: "theme-draft-fill",
   draftStroke: "theme-draft-stroke",
   guide: "theme-guide",
+  lipShade: "theme-lip-shade",
+  shadow: "theme-shadow",
 };

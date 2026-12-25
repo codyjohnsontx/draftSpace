@@ -51,6 +51,11 @@
   /* The guide a drag is aligned against. It replaces the dot stipple, and unlike the stipple
      it is not part of the ground: it is drawn only while something is being dragged. */
   --guide-line: rgb(var(--ink-rgb) / .06);
+  /* A raised shape: the edge it stands on is its own fill under this much ink, so every
+     colour in the palette gets a lip that is its own darker shade, and the shadow it casts
+     on the paper is drawn on the same ink as every other shadow in the app. */
+  --shape-lip-shade: rgb(var(--ink-rgb) / .24);
+  --shape-shadow: rgb(var(--ink-rgb) / .3);
 
   /* Terracotta, one base. `deep` is the readable weight on paper, `strong` the pressed
      weight of a filled button. */
@@ -342,6 +347,10 @@ button { color: inherit; }
 /* An edge's own name, written where the rest of its style is set - it has no box to put a caret in. */
 .style-inspector.floating .text-group { inline-size: 160px; }
 .style-inspector.floating .segmented-control { flex-wrap: wrap; }
+/* Five widths in one row on the narrowest line the bar gives a group, about 175px at 360px: at the
+   32px the sidebar uses they wrap to a second row, and that row is what pushes the top of the bar
+   under the top bar on a 640px-tall phone. */
+.style-inspector.floating .segmented-control button { min-width: 28px; }
 .label-input {
   width: 100%; height: 32px; padding: 0 var(--space-2); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-raised); font-size: var(--text-sm);

@@ -15,6 +15,13 @@ export const SHAPE_MESH_DEFAULTS = { unitScale: 1 / 34, thickness: 0.42 } as con
 
 const STROKE_POINT_COUNT = 72;
 
+/**
+ * The outline of a shape that takes the board theme's ink (`strokeColor: null`). The 2D canvas
+ * reads that ink from the `--ink` token; the 3D scenes are lit for one ground and keep their
+ * colours as literals, so this is `--ink` stated for them.
+ */
+const THEME_STROKE = "#292724";
+
 /** 3D twin of shapePath() — the same outlines, centered at the origin in the XY plane. */
 function shapeOutline(type: ShapeType, width: number, height: number, cornerRadius: number): THREE.Shape {
   const shape = new THREE.Shape();
@@ -110,7 +117,7 @@ export function createShapeMesh(element: CanvasElement, options: ShapeMeshOption
     geometry.setPositions(positions);
     const strokeWidthWorld = Math.max(element.strokeWidth * unitScale, 0.02);
     const material = new LineMaterial({
-      color: new THREE.Color(element.strokeColor).getHex(),
+      color: new THREE.Color(element.strokeColor ?? THEME_STROKE).getHex(),
       linewidth: strokeWidthWorld,
       worldUnits: true,
       dashed: element.strokeStyle !== "solid",

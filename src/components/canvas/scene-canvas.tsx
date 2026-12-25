@@ -35,7 +35,7 @@ export function SceneCanvas({ board, viewport, elements, connectors, elementPrev
     const visibleBounds = worldViewportBounds(viewport, { width, height });
     const visibleElementCount = elements.reduce((count, element) => count + Number(!element.hidden && intersectsBounds(element, visibleBounds)), 0);
     const colors = theme.current ??= readCanvasTheme();
-    measurePerformance("scene-render", elements.length, () => renderScene({ context, board, viewport, elements, connectors, elementPreview, canvasSize: { width, height }, draftShape, theme: colors }), visibleElementCount);
+    measurePerformance("scene-render", elements.length, () => renderScene({ context, board, viewport, elements, connectors, elementPreview, canvasSize: { width, height }, draftShape, theme: colors, pixelRatio: dpr }), visibleElementCount);
     finishPendingInteraction();
   }, [board, connectors, dpr, draftShape, elementPreview, elements, height, viewport, width]);
 

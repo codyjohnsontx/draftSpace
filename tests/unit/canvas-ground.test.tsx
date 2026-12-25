@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ViewportControls } from "@/components/controls/viewport-controls";
 import { createBoard, createRectangle } from "@/core/board/factory";
 import { CANVAS_THEME_TOKENS } from "@/core/rendering/canvas-theme";
@@ -8,29 +8,14 @@ import { renderScene } from "@/core/rendering/render-scene";
 import { readCanvasTheme } from "@/lib/browser/read-canvas-theme";
 import { useBoardStore } from "@/stores/board-store";
 import { testCanvasTheme } from "../helpers/canvas-theme";
-
-/** A canvas context that records what was drawn and in which colours. */
-function recordingContext() {
-  const fills: string[] = [];
-  let fillStyle = "";
-  const context = {
-    clearRect: vi.fn(), fillRect: vi.fn(), arc: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), scale: vi.fn(),
-    setTransform: vi.fn(), setLineDash: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), rect: vi.fn(),
-    roundRect: vi.fn(), ellipse: vi.fn(), quadraticCurveTo: vi.fn(), stroke: vi.fn(), fillText: vi.fn(),
-    fill: vi.fn(() => { fills.push(fillStyle); }),
-    get fillStyle() { return fillStyle; },
-    set fillStyle(value: string) { fillStyle = value; },
-    strokeStyle: "", lineWidth: 1, lineJoin: "miter", globalAlpha: 1, font: "", textAlign: "start", textBaseline: "alphabetic",
-  };
-  return { context, fills };
-}
+import { recordingContext } from "../helpers/recording-context";
 
 describe("the canvas ground", () => {
   it("is not painted by the renderer, whatever the board's stored pattern", () => {
     for (const backgroundPattern of ["dots", "grid", "none"] as const) {
-      const { context } = recordingContext();
+      const { context, canvas } = recordingContext();
       const board = { ...createBoard(), preferences: { backgroundPattern, gridSize: 20, snapToGrid: false, restoreViewport: true } };
-      renderScene({ context: context as unknown as CanvasRenderingContext2D, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], canvasSize: { width: 1440, height: 900 }, draftShape: null, theme: testCanvasTheme });
+      renderScene({ context: canvas, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], canvasSize: { width: 1440, height: 900 }, draftShape: null, theme: testCanvasTheme });
       // Cleared so the CSS ground shows through, and nothing put down on top of it: the stipple
       // this replaced cost one arc and one fill per dot, about twenty thousand a frame.
       expect(context.clearRect).toHaveBeenCalledWith(0, 0, 1440, 900);
@@ -42,12 +27,12 @@ describe("the canvas ground", () => {
   });
 
   it("draws the app's own colours from the theme it is handed", () => {
-    const { context, fills } = recordingContext();
+    const { context, canvas, fills } = recordingContext();
     const board = createBoard();
     const labelled = { ...createRectangle({ x: 0, y: 0, width: 160, height: 100 }), label: "Ingest" };
-    renderScene({ context: context as unknown as CanvasRenderingContext2D, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [labelled], canvasSize: { width: 800, height: 600 }, draftShape: { type: "rectangle", bounds: { x: 200, y: 0, width: 80, height: 60 } }, theme: testCanvasTheme });
+    renderScene({ context: canvas, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [labelled], canvasSize: { width: 800, height: 600 }, draftShape: { type: "rectangle", bounds: { x: 200, y: 0, width: 80, height: 60 } }, theme: testCanvasTheme });
     expect(context.fillText).toHaveBeenCalledWith("Ingest", 80, 50, expect.any(Number));
-    expect(fills).toContain(testCanvasTheme.draftFill);
+    expect(fills.map((fill) => fill.fillStyle)).toContain(testCanvasTheme.draftFill);
     expect(context.strokeStyle).toBe(testCanvasTheme.draftStroke);
   });
 
@@ -85,7 +70,7 @@ describe("the drag guide", () => {
     drawGuide({ context, viewport: { x: 0, y: 0, zoom: 1 }, width: 1440, height: 900, step: 8, pixelRatio: 1, color: "guide-color" });
     expect(context.beginPath).toHaveBeenCalledTimes(1);
     expect(context.fill).toHaveBeenCalledTimes(1);
-    expect(fills).toEqual(["guide-color"]);
+    expect(fills.map((fill) => fill.fillStyle)).toEqual(["guide-color"]);
     expect(context.stroke).not.toHaveBeenCalled();
     expect(context.rect).toHaveBeenCalledTimes(1440 / 8 + Math.ceil(900 / 8));
   });

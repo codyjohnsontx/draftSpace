@@ -6,11 +6,13 @@ The benchmark suite measures deterministic boards at the current board schema ve
 
 Playwright creates an isolated browser context, writes the fixture directly to IndexedDB, sets the last-opened board key, and reloads Draftspace in benchmark mode. It never uses a developer's browser profile or normal board history. The first five scene updates are warmed and discarded. Each measured run performs 30 pan/zoom updates, 50 point selections across hits and misses, 10 committed marquee gestures, five separately saved board changes, and a pointer sweep across content and empty canvas with the connector tool armed. Reports contain environment and timing metadata only, never board content.
 
+Those rectangles are flat, with a literal outline, which is what a stored board holds. A shape drawn now stands on a lip and casts a shadow, so the 1,000-element `all-visible` fixture is run a second time with every rectangle raised and held to the same caps. That is the most the renderer is ever asked for. The shadow is one fill of one path for the whole board, and that path is built from whole `roundRect`s rather than corner by corner: `arcTo` and `ellipse` both slow down as the path they add to grows, and a thousand silhouettes built that way cost 11 ms a frame where the native shapes cost 0.2 ms.
+
 The 100- and 500-element fixtures run once per layout. Each 1,000-element fixture runs three times. CI compares the median of the three per-run p95 values with the safety cap. Raw JSON is retained as a local or CI artifact and is not committed.
 
 ## Measurements
 
-- `scene-render`: synchronous Canvas 2D work inside `renderScene`: connectors, elements, and draft. The ground is a CSS background and the drag guide has its own canvas, so neither is in this figure.
+- `scene-render`: synchronous Canvas 2D work inside `renderScene`: cast shadows, connectors, elements, and draft. The ground is a CSS background and the drag guide has its own canvas, so neither is in this figure.
 - `point-hit-test`: the reverse-layer selection scan on pointer-down.
 - `connect-pick`: the reverse-layer anchor scan on every pointer move while the connector tool is armed; hovering empty canvas visits every element.
 - `marquee-select`: the full-containment scan when a marquee commits.

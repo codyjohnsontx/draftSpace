@@ -10,6 +10,7 @@ import { useBoardStore } from "@/stores/board-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useUiPreferencesStore, type InspectorMode } from "@/stores/ui-preferences-store";
 import { useCanEditBoard } from "@/hooks/use-can-edit-board";
+import { THEME_STROKE_SWATCH } from "@/features/inspector/style-values";
 
 const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
@@ -73,7 +74,8 @@ export function StyleInspector() {
   if (!hydrated || readOnly || preferences.mode === "hidden" || (preferences.mode === "floating" && !holding)) return null;
 
   const fill = sharedValue(displayed, (element) => element.fillColor);
-  const stroke = sharedValue(displayed, (element) => element.strokeColor);
+  // A shape on the board theme has no stroke colour of its own; the theme's ink is the palette's Ink.
+  const stroke = sharedValue(displayed, (element) => element.strokeColor ?? THEME_STROKE_SWATCH);
   const strokeWidth = sharedValue(displayed, (element) => element.strokeWidth);
   const strokeStyle = sharedValue(displayed, (element) => element.strokeStyle);
   const opacity = sharedValue(displayed, (element) => element.opacity);
@@ -99,7 +101,7 @@ export function StyleInspector() {
       <ColorControl label="Fill" value={fill} allowNone recentColors={recentColors} compact={compact} onSelect={(color) => applyStyle({ fillColor: color }, color ?? undefined)} onPreview={(color) => previewStyle({ fillColor: color })} onCommit={(color) => finishPreview(color)} onCancel={cancelPreview} />
       <ColorControl label="Stroke" value={stroke} recentColors={recentColors} compact={compact} onSelect={(color) => color && applyStyle({ strokeColor: color }, color)} onPreview={(color) => previewStyle({ strokeColor: color })} onCommit={(color) => finishPreview(color)} onCancel={cancelPreview} />
       <fieldset className="inspector-group compact-group"><legend>Width{strokeWidth.kind === "mixed" && <span className="mixed-value">Mixed</span>}</legend><div className="segmented-control">
-        {[1, 2, 4, 8].map((width) => <button key={width} type="button" aria-label={`Set stroke width to ${width}`} aria-pressed={strokeWidth.kind === "value" && strokeWidth.value === width} onClick={() => applyStyle({ strokeWidth: width })}>{width}</button>)}
+        {[1, 2, 3, 4, 8].map((width) => <button key={width} type="button" aria-label={`Set stroke width to ${width}`} aria-pressed={strokeWidth.kind === "value" && strokeWidth.value === width} onClick={() => applyStyle({ strokeWidth: width })}>{width}</button>)}
       </div></fieldset>
       <fieldset className="inspector-group compact-group"><legend>Stroke style{strokeStyle.kind === "mixed" && <span className="mixed-value">Mixed</span>}</legend><div className="segmented-control line-styles">
         {(["solid", "dashed", "dotted"] as const).map((style) => <button key={style} type="button" aria-label={`Set stroke style to ${style}`} aria-pressed={strokeStyle.kind === "value" && strokeStyle.value === style} onClick={() => applyStyle({ strokeStyle: style })}><span className={style} /></button>)}

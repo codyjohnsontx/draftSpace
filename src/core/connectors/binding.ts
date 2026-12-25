@@ -1,5 +1,5 @@
 import type { BoardDocument } from "@/core/board/types";
-import type { CanvasElement, ConnectorEndpoint, Point, PortSide } from "@/core/elements/types";
+import { shapeLip, type CanvasElement, type ConnectorEndpoint, type Point, type PortSide } from "@/core/elements/types";
 import { shapeContainsPoint } from "@/core/geometry/hit-testing";
 import { PORT_SIDES, portPoint, portX, portY } from "./ports";
 import { routeConnector } from "./routing";
@@ -17,7 +17,8 @@ export type PortAnchor = { side: PortSide; point: Point };
 
 /** The four anchor points of an element, on the box a connector anchors to. */
 export function elementPorts(element: CanvasElement): PortAnchor[] {
-  return PORT_SIDES.map((side) => ({ side, point: portPoint(element, side) }));
+  const lip = shapeLip(element);
+  return PORT_SIDES.map((side) => ({ side, point: portPoint(element, side, lip) }));
 }
 
 /**
@@ -37,10 +38,11 @@ export function connectPick(elements: readonly CanvasElement[], point: Point, zo
   for (let index = elements.length - 1; index >= 0; index -= 1) {
     const element = elements[index];
     if (!connectable(element)) continue;
+    const lip = shapeLip(element);
     for (let sideIndex = 0; sideIndex < PORT_SIDES.length; sideIndex += 1) {
       const side = PORT_SIDES[sideIndex];
       const dx = portX(element, side) - point.x;
-      const dy = portY(element, side) - point.y;
+      const dy = portY(element, side, lip) - point.y;
       if (dx * dx + dy * dy <= reachSquared) return { elementId: element.id, port: side };
     }
     if (shapeContainsPoint(element, point, BODY_HIT_PADDING / zoom)) return { elementId: element.id, port: "auto" };
@@ -69,5 +71,5 @@ export function connectorDraft(elements: Record<string, CanvasElement>, from: Co
   if (!source) return null;
   const target = to ? elements[to.elementId] : undefined;
   const toBounds = target ? target : { x: pointer.x, y: pointer.y, width: 0, height: 0 };
-  return routeConnector(source, toBounds, { from, to: target && to ? to : { elementId: "", port: "auto" } });
+  return routeConnector(source, toBounds, { from, to: target && to ? to : { elementId: "", port: "auto" } }, { from: shapeLip(source), to: target ? shapeLip(target) : 0 });
 }

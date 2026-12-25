@@ -78,6 +78,7 @@ function element(id: string, spec: CastSpec): CanvasElement {
     strokeColor: spec.stroke ?? "#292724",
     strokeWidth: spec.strokeWidth ?? 3,
     strokeStyle: spec.strokeStyle ?? ("solid" as const),
+    depth: 0,
     fillColor: spec.fill,
     fillStyle: "solid" as const,
     roughness: 1,
