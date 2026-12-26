@@ -77,32 +77,41 @@ async function runFixture(page: Page, testInfo: TestInfo, options: BenchmarkFixt
     expect(summary?.sampleCount, `${name} sample count`).toBeGreaterThanOrEqual(minimum);
   }
   const json = JSON.stringify(collected, null, 2);
-  await testInfo.attach(`benchmark-${options.elementCount}-${options.layout}-run-${run}.json`, { body: Buffer.from(json), contentType: "application/json" });
-  const output = testInfo.outputPath(`benchmark-${options.elementCount}-${options.layout}-run-${run}.json`);
+  await testInfo.attach(`benchmark-${fixtureLabel(options)}-run-${run}.json`, { body: Buffer.from(json), contentType: "application/json" });
+  const output = testInfo.outputPath(`benchmark-${fixtureLabel(options)}-run-${run}.json`);
   await fs.writeFile(output, json);
   return collected;
 }
 
-for (const elementCount of [100, 500, 1000] as const) {
-  for (const layout of ["all-visible", "distributed"] as const) {
-    test(`${elementCount} elements / ${layout}`, async ({ page }, testInfo) => {
-      // The 1,000-element fixture runs three rounds of scripted interaction to take a median, and
-      // wall clock is not what it asserts - the guardrails are the per-metric p95 caps below. Two
-      // minutes leaves that test around 95% spent late in a full suite run, where retries are off,
-      // so the budget is generous enough that a slow machine cannot fail a run that measured fine.
-      test.setTimeout(elementCount === 1000 ? 240_000 : 60_000);
-      const options = { elementCount, layout };
-      const runCount = elementCount === 1000 ? 3 : 1;
-      const reports: BenchmarkReport[] = [];
-      for (let run = 1; run <= runCount; run += 1) reports.push(await runFixture(page, testInfo, options, run));
-      if (elementCount === 1000) {
-        for (const [name, cap] of Object.entries(safetyCaps) as [PerformanceMetricName, number][]) {
-          const perRunP95 = reports.map((item) => item.summaries.find((summary) => summary.name === name)!.p95Ms);
-          expect(median(perRunP95), `${name} median per-run p95`).toBeLessThanOrEqual(cap);
-        }
+const fixtureLabel = (options: BenchmarkFixtureOptions): string => `${options.elementCount}-${options.layout}${options.raised ? "-raised" : ""}`;
+
+function benchmark(options: BenchmarkFixtureOptions): void {
+  const { elementCount } = options;
+  test(`${elementCount} elements / ${options.layout}${options.raised ? " / raised" : ""}`, async ({ page }, testInfo) => {
+    // The 1,000-element fixture runs three rounds of scripted interaction to take a median, and
+    // wall clock is not what it asserts - the guardrails are the per-metric p95 caps below. Two
+    // minutes leaves that test around 95% spent late in a full suite run, where retries are off,
+    // so the budget is generous enough that a slow machine cannot fail a run that measured fine.
+    test.setTimeout(elementCount === 1000 ? 240_000 : 60_000);
+    const runCount = elementCount === 1000 ? 3 : 1;
+    const reports: BenchmarkReport[] = [];
+    for (let run = 1; run <= runCount; run += 1) reports.push(await runFixture(page, testInfo, options, run));
+    if (elementCount === 1000) {
+      for (const [name, cap] of Object.entries(safetyCaps) as [PerformanceMetricName, number][]) {
+        const perRunP95 = reports.map((item) => item.summaries.find((summary) => summary.name === name)!.p95Ms);
+        expect(median(perRunP95), `${name} median per-run p95`).toBeLessThanOrEqual(cap);
       }
-      const summaryPath = testInfo.outputPath(`benchmark-${elementCount}-${layout}-summary.json`);
-      await fs.writeFile(summaryPath, JSON.stringify({ schemaVersion: 1, fixture: options, runs: reports }, null, 2));
-    });
-  }
+    }
+    const summaryPath = testInfo.outputPath(`benchmark-${fixtureLabel(options)}-summary.json`);
+    await fs.writeFile(summaryPath, JSON.stringify({ schemaVersion: 1, fixture: options, runs: reports }, null, 2));
+  });
 }
+
+for (const elementCount of [100, 500, 1000] as const) {
+  for (const layout of ["all-visible", "distributed"] as const) benchmark({ elementCount, layout });
+}
+
+// The fixtures above are flat shapes with literal outlines, which is what a stored board holds.
+// A shape drawn now stands on a lip and casts a shadow, and with every one of a thousand in view
+// that is the most the renderer is ever asked for, so the same caps are held against it too.
+benchmark({ elementCount: 1000, layout: "all-visible", raised: true });

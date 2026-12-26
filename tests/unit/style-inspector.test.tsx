@@ -41,9 +41,9 @@ describe("style values", () => {
   it("reports shared, mixed, and unavailable values", () => {
     const { rectangle, ellipse } = boardWithShapes();
     expect(sharedValue<CanvasElement, number>([], (element) => element.opacity)).toEqual({ kind: "unavailable" });
-    expect(sharedValue([rectangle, ellipse], (element) => element.strokeWidth)).toEqual({ kind: "value", value: 2 });
+    expect(sharedValue([rectangle, ellipse], (element) => element.strokeWidth)).toEqual({ kind: "value", value: 3 });
     const changed = { ...ellipse, strokeWidth: 4 };
-    expect(sharedValue([rectangle, changed], (element) => element.strokeWidth)).toEqual({ kind: "mixed", representative: 2 });
+    expect(sharedValue([rectangle, changed], (element) => element.strokeWidth)).toEqual({ kind: "mixed", representative: 3 });
   });
 
   it("applies session previews without mutating the source element", () => {

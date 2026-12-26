@@ -1,6 +1,9 @@
 import type { BoardDocument, Viewport } from "@/core/board/types";
-import { arrowsAtSource, arrowsAtTarget, type Bounds, type CanvasElement, type Connector, type Point, type ShapeType } from "@/core/elements/types";
+import { arrowsAtSource, arrowsAtTarget, shapeLip, type Bounds, type CanvasElement, type Connector, type Point, type ShapeType } from "@/core/elements/types";
+import { intersectsBounds, worldViewportBounds } from "@/core/geometry/visibility";
 import { connectorPolyline, polylineMidpoint, type ElementPreview } from "@/core/connectors/routing";
+import type { CanvasTheme } from "./canvas-theme";
+import { lipBandPath, lipEdgePath, silhouettePath } from "./shape-depth";
 import { shapePath } from "./shape-path";
 
 export interface ShapeDraft { type: ShapeType; bounds: Bounds }
@@ -16,6 +19,10 @@ export interface RenderSceneInput {
   elementPreview?: ElementPreview | null;
   canvasSize: { width: number; height: number };
   draftShape: ShapeDraft | null;
+  /** The app's own colours, read from the token layer by the caller. */
+  theme: CanvasTheme;
+  /** Canvas pixels per CSS pixel. A shadow's blur and offset ignore the canvas transform, so they are scaled by hand. */
+  pixelRatio?: number;
 }
 
 export interface RenderSceneResult { renderedElementCount: number }
@@ -26,7 +33,7 @@ const CONNECTOR_DASH: Record<Connector["kind"], number[]> = { sync: [], async: [
 export const boardConnectors = (board: Pick<BoardDocument, "connectorIds" | "connectors">): Connector[] =>
   board.connectorIds.flatMap((id) => board.connectors[id] ? [board.connectors[id]] : []);
 
-function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, connector: Connector, preview?: ElementPreview | null): void {
+function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, connector: Connector, theme: CanvasTheme, preview?: ElementPreview | null): void {
   const points = connectorPolyline(board, connector, preview);
   if (!points || points.length < 2) return;
   context.globalAlpha = 1;
@@ -46,7 +53,7 @@ function drawConnector(context: CanvasRenderingContext2D, board: BoardDocument, 
   if (connector.label && named) {
     // A name sits off the line rather than on it: above a horizontal run, beside a vertical one.
     const offset = connector.strokeWidth / 2 + 4;
-    context.fillStyle = "#6b6459";
+    context.fillStyle = theme.mutedInk;
     context.font = "600 11px system-ui, sans-serif";
     context.textAlign = named.horizontal ? "center" : "left";
     context.textBaseline = named.horizontal ? "bottom" : "middle";
@@ -73,55 +80,99 @@ function drawArrowhead(context: CanvasRenderingContext2D, fromPoint: Point, tip:
   context.fill();
 }
 
-export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape }: RenderSceneInput): RenderSceneResult {
-  const { width, height } = canvasSize;
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = "#f7f4ed";
-  context.fillRect(0, 0, width, height);
+/** How far below a raised shape its shadow falls, and how soft its edge is, in board units. */
+const SHADOW_DROP = 10;
+const SHADOW_BLUR = 22;
 
-  const { backgroundPattern, gridSize } = board.preferences;
-  if (backgroundPattern !== "none") {
-    const spacing = gridSize * viewport.zoom;
-    if (spacing >= 7) {
-      const offsetX = ((viewport.x % spacing) + spacing) % spacing;
-      const offsetY = ((viewport.y % spacing) + spacing) % spacing;
-      context.strokeStyle = "rgba(70, 65, 58, .11)";
-      context.fillStyle = "rgba(70, 65, 58, .20)";
-      context.lineWidth = 1;
-      if (backgroundPattern === "dots") {
-        for (let x = offsetX; x < width; x += spacing) {
-          for (let y = offsetY; y < height; y += spacing) {
-            context.beginPath(); context.arc(x, y, 1, 0, Math.PI * 2); context.fill();
-          }
-        }
-      } else {
-        context.beginPath();
-        for (let x = offsetX; x < width; x += spacing) { context.moveTo(x, 0); context.lineTo(x, height); }
-        for (let y = offsetY; y < height; y += spacing) { context.moveTo(0, y); context.lineTo(width, y); }
-        context.stroke();
-      }
-    }
+/**
+ * The shadows raised shapes cast on the paper, as one pass under everything else. Every
+ * silhouette in view goes into a single path that is filled once with a shadow, so the blur is
+ * paid for once a frame rather than once a shape. The fill that cast it is then erased by
+ * filling the same path again: the canvas is transparent over a CSS ground, so erasing leaves
+ * exactly the shadow, and nothing dark is left behind a shape that is itself translucent.
+ * Shapes are grouped by opacity so a faint shape casts a faint shadow, and a shape with no
+ * opacity at all takes no part. Every group's shadow is drawn before anything is erased, and
+ * the erasing is one fill of every silhouette: erasing group by group would let a later group
+ * cut its outline out of an earlier group's shadow and not the other way round, so what showed
+ * through a translucent shape would depend on the order the opacities were first met in.
+ */
+function drawCastShadows(context: CanvasRenderingContext2D, elements: readonly CanvasElement[], viewport: RenderSceneInput["viewport"], canvasSize: RenderSceneInput["canvasSize"], theme: CanvasTheme, pixelRatio: number): void {
+  const reach = SHADOW_DROP + SHADOW_BLUR;
+  const visible = worldViewportBounds(viewport, canvasSize, reach * viewport.zoom);
+  let groups: Map<number, CanvasElement[]> | null = null;
+  for (const element of elements) {
+    if (element.hidden || element.opacity <= 0 || !shapeLip(element) || !intersectsBounds(element, visible)) continue;
+    groups ??= new Map();
+    const group = groups.get(element.opacity);
+    if (group) group.push(element); else groups.set(element.opacity, [element]);
   }
+  if (!groups) return;
+  const scale = viewport.zoom * pixelRatio;
+  context.save();
+  context.fillStyle = theme.ink;
+  context.shadowColor = theme.shadow;
+  context.shadowBlur = SHADOW_BLUR * scale;
+  context.shadowOffsetX = 0;
+  context.shadowOffsetY = SHADOW_DROP * scale;
+  for (const [opacity, group] of groups) {
+    context.beginPath();
+    for (const element of group) silhouettePath(context, element, shapeLip(element));
+    context.globalAlpha = opacity;
+    context.fill();
+  }
+  // One group is the usual board, and its path is still the current one. Only a board that
+  // mixes opacities pays for a second path, of every silhouette.
+  if (groups.size > 1) {
+    context.beginPath();
+    for (const group of groups.values()) for (const element of group) silhouettePath(context, element, shapeLip(element));
+  }
+  context.globalAlpha = 1;
+  context.shadowColor = "transparent";
+  context.globalCompositeOperation = "destination-out";
+  context.fill();
+  context.globalCompositeOperation = "source-over";
+  context.restore();
+}
+
+export function renderScene({ context, board, viewport, elements, connectors, elementPreview = null, canvasSize, draftShape, theme, pixelRatio = 1 }: RenderSceneInput): RenderSceneResult {
+  const { width, height } = canvasSize;
+  // The canvas is cleared, not filled: the ground is a CSS background behind it (`--ground` in
+  // `globals.css`), so the scene pays nothing for it and it is the same on every display.
+  context.clearRect(0, 0, width, height);
 
   context.save();
   context.translate(viewport.x, viewport.y);
   context.scale(viewport.zoom, viewport.zoom);
-  for (const connector of connectors ?? boardConnectors(board)) drawConnector(context, board, connector, elementPreview);
+  drawCastShadows(context, elements, viewport, canvasSize, theme, pixelRatio);
+  for (const connector of connectors ?? boardConnectors(board)) drawConnector(context, board, connector, theme, elementPreview);
   let renderedElementCount = 0;
   for (const element of elements) {
     if (element.hidden) continue;
     renderedElementCount += 1;
     context.globalAlpha = element.opacity;
-    context.fillStyle = element.fillColor ?? "transparent";
-    context.strokeStyle = element.strokeColor;
+    context.strokeStyle = element.strokeColor ?? theme.ink;
     context.lineWidth = element.strokeWidth;
     context.setLineDash(element.strokeStyle === "dashed" ? [8, 6] : element.strokeStyle === "dotted" ? [2, 5] : []);
+    const lip = shapeLip(element);
+    if (lip && element.fillColor) {
+      // The edge the shape stands on: its own fill, darkened, and outlined like the face above it.
+      context.beginPath();
+      lipBandPath(context, element, lip);
+      context.fillStyle = element.fillColor;
+      context.fill();
+      context.fillStyle = theme.lipShade;
+      context.fill();
+      context.beginPath();
+      lipEdgePath(context, element, lip);
+      context.stroke();
+    }
+    context.fillStyle = element.fillColor ?? "transparent";
     shapePath(context, element.type, element, element.type === "rectangle" ? element.cornerRadius : 0);
     if (element.fillColor) context.fill();
     context.stroke();
     if (element.label) {
       context.setLineDash([]);
-      context.fillStyle = "#292724";
+      context.fillStyle = theme.ink;
       context.font = "600 13px system-ui, sans-serif";
       context.textAlign = "center";
       context.textBaseline = "middle";
@@ -130,8 +181,8 @@ export function renderScene({ context, board, viewport, elements, connectors, el
   }
   if (draftShape) {
     context.globalAlpha = .72;
-    context.fillStyle = "#ead9cc";
-    context.strokeStyle = "#b85f3f";
+    context.fillStyle = theme.draftFill;
+    context.strokeStyle = theme.draftStroke;
     context.lineWidth = 2 / viewport.zoom;
     context.setLineDash([6 / viewport.zoom, 4 / viewport.zoom]);
     shapePath(context, draftShape.type, draftShape.bounds, draftShape.type === "rectangle" ? 10 : 0);

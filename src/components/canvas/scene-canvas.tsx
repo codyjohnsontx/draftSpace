@@ -6,7 +6,10 @@ import type { CanvasElement, Connector } from "@/core/elements/types";
 import type { ElementPreview } from "@/core/connectors/routing";
 import { intersectsBounds, worldViewportBounds } from "@/core/geometry/visibility";
 import { renderScene, type ShapeDraft } from "@/core/rendering/render-scene";
+import type { CanvasTheme } from "@/core/rendering/canvas-theme";
 import { finishPendingInteraction, measurePerformance } from "@/features/performance/performance-monitor";
+import { useDevicePixelRatio } from "@/hooks/use-device-pixel-ratio";
+import { readCanvasTheme } from "@/lib/browser/read-canvas-theme";
 
 type Props = {
   board: BoardDocument; viewport: Viewport; elements: CanvasElement[];
@@ -19,7 +22,9 @@ type Props = {
 
 export function SceneCanvas({ board, viewport, elements, connectors, elementPreview = null, width, height, draftShape }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const dpr = typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  // Read once per mount: the tokens do not change under a running page.
+  const theme = useRef<CanvasTheme | null>(null);
+  const dpr = Math.min(useDevicePixelRatio(), 2);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -29,7 +34,8 @@ export function SceneCanvas({ board, viewport, elements, connectors, elementPrev
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     const visibleBounds = worldViewportBounds(viewport, { width, height });
     const visibleElementCount = elements.reduce((count, element) => count + Number(!element.hidden && intersectsBounds(element, visibleBounds)), 0);
-    measurePerformance("scene-render", elements.length, () => renderScene({ context, board, viewport, elements, connectors, elementPreview, canvasSize: { width, height }, draftShape }), visibleElementCount);
+    const colors = theme.current ??= readCanvasTheme();
+    measurePerformance("scene-render", elements.length, () => renderScene({ context, board, viewport, elements, connectors, elementPreview, canvasSize: { width, height }, draftShape, theme: colors, pixelRatio: dpr }), visibleElementCount);
     finishPendingInteraction();
   }, [board, connectors, dpr, draftShape, elementPreview, elements, height, viewport, width]);
 

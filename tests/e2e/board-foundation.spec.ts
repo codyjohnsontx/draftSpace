@@ -124,7 +124,7 @@ test("explains every toolbar control consistently", async ({ page }, testInfo) =
     ["Reset zoom to 100%", "Return to 100% zoom"],
     ["Zoom in", "Get a closer view"],
     ["Zoom to fit", "Fit every object"],
-    ["Change background pattern", "Cycle dots, grid, and plain"],
+    ["Drag guide", "A faint grid appears while you drag"],
     ["Snap to grid", "Click to align objects"],
     ["Undo", "Reverse the last board change"],
     ["Redo", "Restore the last undone change"],
@@ -170,7 +170,7 @@ test("creates, moves, undoes, and restores a rectangle", async ({ page }, testIn
   await expect(page.getByText("Start with a shape")).toBeVisible();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
   await page.mouse.click(700, 420);
-  await expect.poll(() => page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+  await expect.poll(() => page.getByTestId("scene-canvas").evaluate((canvas: HTMLCanvasElement) => {
     const context = canvas.getContext("2d");
     if (!context) return null;
     const scaleX = canvas.width / canvas.clientWidth;
@@ -486,7 +486,7 @@ test("wires two shapes together, previews the edge, and undoes in one step", asy
 /**
  * How much of a connector's own ink (#b85f3f) the canvas put down in a small
  * window, in device pixels. The edge's terracotta is nothing else on the board:
- * an object's outline is near-black and the grid is grey, so a count above zero
+ * an object's outline is near-black and the ground is not on the canvas, so a count above zero
  * means the routed edge itself runs through that window.
  */
 async function edgeInk(page: Page, x: number, y: number) {

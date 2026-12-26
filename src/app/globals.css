@@ -12,7 +12,7 @@
   --ink-rgb: 41 39 36;
   --ink: rgb(var(--ink-rgb));
   /* .66, not a rounder number: it is the lowest alpha on this ramp that clears WCAG AA over
-     --canvas, the one opaque ground it is ever read on, at 4.72:1. The chrome has no single
+     --canvas, at 4.72:1. The chrome has no single
      ratio to state: --surface is .88 over whatever the board holds behind the blur, so its
      ground varies - 4.86:1 where paper shows through, 4.32:1 at its worst over black.
      The flat #716c64 this replaced measured 4.74:1, so the ramp costs no contrast. */
@@ -29,6 +29,33 @@
   --paper-raised: #fffdf8;
   --paper-high: #fffdfa;
   --blur: blur(16px);
+
+  /* The ground the board is drawn on: paper lit from the top of the window and falling off
+     toward the bottom corners, under a grain. It is a CSS background behind a transparent
+     canvas rather than something the renderer paints, which is what makes it the same on
+     every display: the browser rasterises it at the device's own pixel ratio, the renderer
+     spends no draw call on it, and it can be re-tuned from here like everything else.
+     The middle stop is `--canvas` itself and sits past the centre of the window, so the one
+     thing read on the board's bare ground - the empty board's hint - is never on anything darker than the
+     ground `--muted` was measured against.
+     The grain is a mask, not a picture: the tile carries only alpha, and the ink it lets
+     through is `--grain-ink`, so no colour is baked into the image. Its noise is defined in
+     CSS pixels, so the texture is the same physical size at 1x, 2x and 3x; `stitchTiles`
+     makes the tile seamless. Only the darker half of the noise is kept, which leaves most
+     of the tile clear and moves the ground's average by under one level. */
+  --ground-lit: #fdfbf6;
+  --ground-deep: #e9e2d2;
+  --ground: radial-gradient(120% 90% at 50% 0%, var(--ground-lit) 0%, var(--canvas) 62%, var(--ground-deep) 100%);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='grain' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='2' intercept='-1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23grain)'/%3E%3C/svg%3E");
+  --grain-ink: rgb(var(--ink-rgb) / .09);
+  /* The guide a drag is aligned against. It replaces the dot stipple, and unlike the stipple
+     it is not part of the ground: it is drawn only while something is being dragged. */
+  --guide-line: rgb(var(--ink-rgb) / .06);
+  /* A raised shape: the edge it stands on is its own fill under this much ink, so every
+     colour in the palette gets a lip that is its own darker shade, and the shadow it casts
+     on the paper is drawn on the same ink as every other shadow in the app. */
+  --shape-lip-shade: rgb(var(--ink-rgb) / .24);
+  --shape-shadow: rgb(var(--ink-rgb) / .3);
 
   /* Terracotta, one base. `deep` is the readable weight on paper, `strong` the pressed
      weight of a filled button. */
@@ -57,6 +84,10 @@
   /* The inset highlight is what makes these read as translucent paper, so they belong to the
      app shell alone. The landing page's opaque, saturated buttons take a plain cast shadow
      and keep it in `src/app/landing/landing.css`. */
+
+  /* Physical weight, for the few things that are pressed rather than laid down: a solid lip
+     under the control, the same move a shape on the board makes with its extruded edge. */
+  --key-lip: 0 2px 0 rgb(var(--ink-rgb) / .45);
 
   --z-overlay: 4;    /* presence drawn over the canvas */
   --z-chrome: 10;    /* the rail and the viewport controls */
@@ -113,13 +144,25 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 body { margin: 0; color: var(--ink); background: var(--canvas); font-family: var(--font-sans), system-ui, sans-serif; font-size: var(--text-sm); }
 button, input { font: inherit; }
 button { color: inherit; }
+/* The browser default is `bolder`, which lands on 900 inside anything already bold. */
+b, strong { font-weight: var(--weight-bold); }
 
 .draftspace-shell, .canvas-workspace { position: relative; width: 100vw; height: 100svh; overflow: hidden; }
-.draftspace-shell { --inspector-reserve: 0px; }
+/* The ground belongs to the shell rather than the workspace: the workspace narrows when the
+   inspector docks, and a ground that ended at its edge would leave a seam down the window. */
+.draftspace-shell { --inspector-reserve: 0px; background: var(--ground); }
+.loading-canvas, .recovery-screen, .unsupported-browser-screen, .join-room-page { isolation: isolate; background: var(--ground); }
+.draftspace-shell::before, .loading-canvas::before, .recovery-screen::before, .unsupported-browser-screen::before, .join-room-page::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--grain-ink); -webkit-mask-image: var(--grain); mask-image: var(--grain); }
+.loading-canvas::before, .recovery-screen::before, .unsupported-browser-screen::before, .join-room-page::before { position: fixed; z-index: -1; }
 .draftspace-shell[data-inspector-mode="sidebar"] { --inspector-reserve: 316px; }
 .canvas-workspace { width: calc(100vw - var(--inspector-reserve)); touch-action: none; user-select: none; transition: width .18s var(--ease); }
-.scene-canvas, .interaction-overlay, .remote-presence-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
-.scene-canvas { display: block; }
+.scene-canvas, .guide-canvas, .interaction-overlay, .remote-presence-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-canvas, .guide-canvas { display: block; }
+/* Under the scene, so the guide runs behind the shapes it is aligning. The fade is the
+   element's own opacity: the guide is drawn once when a drag starts and the compositor does
+   the rest, so fading it costs the renderer nothing. */
+.guide-canvas { pointer-events: none; opacity: 0; transition: opacity .18s var(--ease); }
+.guide-canvas[data-active] { opacity: 1; }
 .interaction-overlay { pointer-events: none; overflow: visible; }
 .remote-presence-overlay { z-index: var(--z-overlay); overflow: visible; pointer-events: none; }
 .remote-selection-frame { fill: none; stroke: var(--participant-color); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
@@ -308,6 +351,10 @@ button { color: inherit; }
 /* An edge's own name, written where the rest of its style is set - it has no box to put a caret in. */
 .style-inspector.floating .text-group { inline-size: 160px; }
 .style-inspector.floating .segmented-control { flex-wrap: wrap; }
+/* Five widths in one row on the narrowest line the bar gives a group, about 175px at 360px: at the
+   32px the sidebar uses they wrap to a second row, and that row is what pushes the top of the bar
+   under the top bar on a 640px-tall phone. */
+.style-inspector.floating .segmented-control button { min-width: 28px; }
 .label-input {
   width: 100%; height: 32px; padding: 0 var(--space-2); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-raised); font-size: var(--text-sm);
@@ -319,7 +366,7 @@ button { color: inherit; }
 .inspector-empty strong { font-size: var(--text-md); font-weight: var(--weight-medium); }
 .inspector-empty p { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
 
-.recovery-screen, .unsupported-browser-screen { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-6) calc(var(--space-6) * 2); background: var(--canvas); overflow: auto; }
+.recovery-screen, .unsupported-browser-screen { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-6) calc(var(--space-6) * 2); overflow: auto; }
 .unsupported-browser-content { width: min(100%, 620px); animation: recovery-in .35s var(--ease) both; }
 .unsupported-browser-content h1 { margin: 0; max-width: 590px; font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.02; letter-spacing: -.05em; }
 .unsupported-browser-note { padding-top: var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
@@ -342,7 +389,10 @@ button { color: inherit; }
   animation: rail-in .45s var(--ease) .08s both;
 }
 .tool { position: relative; width: 40px; height: 40px; }
-.tool.active { color: var(--accent-deep); background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .15); }
+/* The tool in hand is the one thing on the rail with weight: an ink key standing on its own lip,
+   the way a shape stands on the board. It was an accent wash inside a 1px ring - a border by
+   another name, on the last piece of chrome that still drew one. */
+.tool.active { color: var(--paper-high); background: var(--ink); box-shadow: var(--key-lip); }
 .tool:disabled { opacity: .28; cursor: not-allowed; }
 .tooltip-anchor { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; }
 /* No `white-space: nowrap` here: it contradicted the max-width and spilled any description past
@@ -381,8 +431,12 @@ body:has(.tooltip-anchor:hover) .tooltip-anchor:focus-within:not(:hover) .app-to
 .viewport-controls .zoom-label { width: 48px; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .viewport-controls button.enabled { color: var(--accent-deep); background: var(--accent-soft); }
 
-.empty-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; animation: hint-in .5s ease .25s both; }
-.empty-hint p { margin: 0 0 var(--space-2); font-size: var(--text-lg); font-weight: var(--weight-medium); letter-spacing: -.02em; }
+/* The one line a new board says is set in the display tier, like the landing page's headline:
+   the first screen of the app and the first screen of the site are the same voice. `max-content`
+   because a box hung from `left: 50%` is otherwise offered half the canvas and wraps the
+   headline at a phone's width; the cap keeps it inside the window when it is that narrow. */
+.empty-hint { position: absolute; left: 50%; top: 50%; width: max-content; max-width: calc(100% - var(--space-6) * 2); transform: translate(-50%, -50%); text-align: center; pointer-events: none; animation: hint-in .5s ease .25s both; }
+.empty-hint p { margin: 0 0 var(--space-3); font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.02; letter-spacing: -.05em; }
 .empty-hint span { color: var(--muted); font-size: var(--text-md); }
 kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding: 0 var(--space-1); border: 1px solid var(--line); border-bottom-color: rgb(var(--ink-rgb) / .28); border-radius: var(--radius-xs); background: rgb(255 255 255 / .55); font-family: var(--font-mono), monospace; font-size: var(--text-xs); }
 .loading-canvas { display: grid; place-content: center; width: 100vw; height: 100svh; gap: var(--space-3); text-align: center; color: var(--muted); }
@@ -424,8 +478,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
 .board-access-banner > svg { flex: none; }.board-access-banner strong { font-weight: var(--weight-bold); }
 .board-access-banner.took-over { background: var(--live-paper); color: var(--live-deep); }
 
-.join-room-page { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-4) calc(var(--space-6) * 2); background-color: var(--canvas); background-image: radial-gradient(circle, rgb(var(--ink-rgb) / .14) 1.2px, transparent 1.3px); background-size: 24px 24px; overflow-y: auto; }
-.join-room-page::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 44%, rgb(var(--canvas-rgb) / .1) 0, var(--canvas) 62%); }
+.join-room-page { position: relative; display: grid; place-items: center; width: 100vw; min-height: 100svh; padding: calc(var(--space-6) * 3) var(--space-4) calc(var(--space-6) * 2); overflow-y: auto; }
 .join-brand { position: fixed; z-index: 1; left: var(--space-6); top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: -.02em; }
 .join-room-panel { position: relative; z-index: 1; width: min(420px, calc(100vw - var(--space-6) * 2)); padding: var(--space-6); border: 0; border-radius: var(--radius-lg); background: var(--paper-raised); box-shadow: var(--elevation-3); backdrop-filter: var(--blur); animation: room-in .35s var(--ease) both; }
 .join-room-panel h1 { margin-top: var(--space-2); font-size: var(--text-xl); }.join-room-panel footer { display: flex; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); color: var(--muted); font-size: var(--text-xs); }.join-room-panel footer span { display: flex; align-items: center; gap: var(--space-1); }

@@ -28,7 +28,7 @@ describe("stored board loading", () => {
   it("loads a current board without migration", () => { const board = createBoard(); expect(loadBoardDocument(board.id, board)).toEqual({ kind: "ready", board, migrated: false }); });
   it("migrates a version one rectangle board without mutating the raw record", () => {
     const raw = versionOneBoard(); const before = structuredClone(raw);
-    const migratedElement = { ...raw.elements["legacy-rectangle"], nodeKind: "plain", layer: 0, label: "" };
+    const migratedElement = { ...raw.elements["legacy-rectangle"], nodeKind: "plain", layer: 0, label: "", depth: 0 };
     expect(loadBoardDocument(raw.id, raw)).toEqual({
       kind: "ready",
       board: { ...raw, schemaVersion: 3, stateId: "pre-state-id", elements: { "legacy-rectangle": migratedElement }, connectorIds: [], connectors: {} },

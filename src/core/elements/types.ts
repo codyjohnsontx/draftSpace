@@ -24,9 +24,20 @@ export type BaseShapeElement = {
   locked: boolean;
   hidden: boolean;
   opacity: number;
-  strokeColor: string;
+  /**
+   * The outline's colour, or null to take the board theme's ink at paint time. A shape drawn
+   * since the theme existed carries null until someone picks a colour for it; a shape stored
+   * before then carries the literal it was given and keeps it.
+   */
+  strokeColor: string | null;
   strokeWidth: number;
   strokeStyle: "solid" | "dashed" | "dotted";
+  /**
+   * How far the shape stands off the paper, in board units: the height of the solid lip drawn
+   * under it, and whether it casts a shadow. 0 is flat, which is what every shape stored before
+   * this field parses to, so an older board keeps the look it was drawn with.
+   */
+  depth: number;
   fillColor: string | null;
   fillStyle: "solid" | "hachure";
   roughness: number;
@@ -34,6 +45,17 @@ export type BaseShapeElement = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** How far a new shape stands off the paper. */
+export const DEFAULT_SHAPE_DEPTH = 8;
+
+/**
+ * The height of the lip a shape is actually drawn with. A shape with no fill is an outline:
+ * it has no body to extrude, so it stays flat whatever depth it carries. The lip is capped at
+ * half the shape's height so a small shape is never mostly edge.
+ */
+export const shapeLip = (element: Pick<BaseShapeElement, "depth" | "fillColor" | "height">): number =>
+  element.fillColor && element.depth > 0 ? Math.min(element.depth, element.height / 2) : 0;
 
 export type RectangleElement = BaseShapeElement & {
   type: "rectangle";

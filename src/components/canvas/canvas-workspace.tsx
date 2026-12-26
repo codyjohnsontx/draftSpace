@@ -18,6 +18,7 @@ import { useSessionStore, type ResizeHandle } from "@/stores/session-store";
 import { useViewportStore } from "@/stores/viewport-store";
 import { boardConnectors } from "@/core/rendering/render-scene";
 import { SceneCanvas } from "./scene-canvas";
+import { GuideCanvas } from "./guide-canvas";
 import { InteractionOverlay, type ConnectOverlay } from "./interaction-overlay";
 import { ToolRail } from "@/components/toolbar/tool-rail";
 import { ViewportControls } from "@/components/controls/viewport-controls";
@@ -102,6 +103,11 @@ export function CanvasWorkspace() {
   // A selected edge is haloed on the route the canvas draws, from the same document and the same
   // gesture preview, so the halo and the edge under it can never disagree about where it runs.
   const connectorSelection = useMemo(() => board && selectedConnectorIds.length ? selectedConnectorPolylines(board, selectedConnectorIds, elementPreview) : [], [board, selectedConnectorIds, elementPreview]);
+  // The guide is for placing things, so it follows the gestures that place them and no others.
+  // Each of those starts on pointerdown, before anything has gone anywhere, so the guide waits
+  // for the pointer to leave where it was pressed: a click that only selects is not a drag.
+  const placing = current?.type === "move" || current?.type === "resize" || current?.type === "draw" ? current : null;
+  const guideActive = canEdit && board?.preferences.backgroundPattern !== "none" && placing !== null && (placing.current.x !== placing.origin.x || placing.current.y !== placing.origin.y);
   const snapPreview = board?.preferences.snapToGrid && (current?.type === "draw" || current?.type === "move") ? (current.type === "draw" ? draftBounds : selectedBounds) : null;
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -251,8 +257,9 @@ export function CanvasWorkspace() {
   return <main ref={rootRef} className="canvas-workspace" aria-label="Draftspace infinite canvas" data-tool={activeTool} data-board-ready="true" data-element-count={board.elementIds.length} data-readonly={!canEdit || undefined} style={{ cursor }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={() => { useSessionStore.getState().setPointerWorld(null); setConnectHover(null); collaborationController.publishPresence({ cursor: null }); }} onPointerUp={finishGesture} onPointerCancel={() => setGesture(null)} onWheel={(event) => { event.preventDefault(); if (followingHost) collaborationController.setFollowingHost(false); markInteraction(ordered.length); const p = localPoint(event); if (classifyWheelGesture(event) === "zoom") useViewportStore.getState().zoomAt(p, viewport.zoom * Math.exp(-event.deltaY * .0015)); else useViewportStore.getState().panBy({ x: -event.deltaX, y: -event.deltaY }); }}>
     {/* An edge is routed against the boxes its ends are being drawn at, so a connector follows
         a shape through a move or a resize rather than snapping to it on release. */}
+    <GuideCanvas active={guideActive} viewport={viewport} width={size.width} height={size.height} />
     <SceneCanvas board={board} viewport={viewport} elements={renderedElements} connectors={renderedConnectors} elementPreview={elementPreview} width={size.width} height={size.height} draftShape={draftShape} />
-    {/* An element's anchors sit exactly where its resize handles do, so the connector tool puts the
+    {/* An element's anchors sit on its resize handles, or a lip below the south one, so the connector tool puts the
         selection frame away rather than drawing the two on top of each other - and a press near a
         corner then wires the shape instead of resizing it. */}
     <InteractionOverlay bounds={connect ? null : selectedBounds} marquee={marquee} snapBounds={snapPreview} connect={connect} connectors={connectorSelection} viewport={viewport} />
