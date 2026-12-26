@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ViewportControls } from "@/components/controls/viewport-controls";
 import { createBoard, createRectangle } from "@/core/board/factory";
@@ -116,8 +116,12 @@ describe("the drag guide control", () => {
     fireEvent.click(control);
     expect(stored()).toBe("grid");
 
+    // Switched off first, so the control can only read as on again if it has been drawn from
+    // the board stored with the old stipple and not left over from the click before.
+    fireEvent.click(control);
+    expect(control).toHaveAttribute("aria-pressed", "false");
     const legacy = createBoard();
-    useBoardStore.getState().setBoard({ ...legacy, preferences: { ...legacy.preferences, backgroundPattern: "dots" } });
+    act(() => { useBoardStore.getState().setBoard({ ...legacy, preferences: { ...legacy.preferences, backgroundPattern: "dots" } }); });
     expect(screen.getByRole("button", { name: "Drag guide" })).toHaveAttribute("aria-pressed", "true");
   });
 });
