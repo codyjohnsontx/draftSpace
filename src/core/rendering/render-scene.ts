@@ -90,14 +90,18 @@ const SHADOW_BLUR = 22;
  * paid for once a frame rather than once a shape. The fill that cast it is then erased by
  * filling the same path again: the canvas is transparent over a CSS ground, so erasing leaves
  * exactly the shadow, and nothing dark is left behind a shape that is itself translucent.
- * Shapes are grouped by opacity so a faint shape casts a faint shadow.
+ * Shapes are grouped by opacity so a faint shape casts a faint shadow, and a shape with no
+ * opacity at all takes no part. Every group's shadow is drawn before anything is erased, and
+ * the erasing is one fill of every silhouette: erasing group by group would let a later group
+ * cut its outline out of an earlier group's shadow and not the other way round, so what showed
+ * through a translucent shape would depend on the order the opacities were first met in.
  */
 function drawCastShadows(context: CanvasRenderingContext2D, elements: readonly CanvasElement[], viewport: RenderSceneInput["viewport"], canvasSize: RenderSceneInput["canvasSize"], theme: CanvasTheme, pixelRatio: number): void {
   const reach = SHADOW_DROP + SHADOW_BLUR;
   const visible = worldViewportBounds(viewport, canvasSize, reach * viewport.zoom);
   let groups: Map<number, CanvasElement[]> | null = null;
   for (const element of elements) {
-    if (element.hidden || !shapeLip(element) || !intersectsBounds(element, visible)) continue;
+    if (element.hidden || element.opacity <= 0 || !shapeLip(element) || !intersectsBounds(element, visible)) continue;
     groups ??= new Map();
     const group = groups.get(element.opacity);
     if (group) group.push(element); else groups.set(element.opacity, [element]);
@@ -106,21 +110,27 @@ function drawCastShadows(context: CanvasRenderingContext2D, elements: readonly C
   const scale = viewport.zoom * pixelRatio;
   context.save();
   context.fillStyle = theme.ink;
+  context.shadowColor = theme.shadow;
+  context.shadowBlur = SHADOW_BLUR * scale;
+  context.shadowOffsetX = 0;
+  context.shadowOffsetY = SHADOW_DROP * scale;
   for (const [opacity, group] of groups) {
     context.beginPath();
     for (const element of group) silhouettePath(context, element, shapeLip(element));
     context.globalAlpha = opacity;
-    context.shadowColor = theme.shadow;
-    context.shadowBlur = SHADOW_BLUR * scale;
-    context.shadowOffsetX = 0;
-    context.shadowOffsetY = SHADOW_DROP * scale;
     context.fill();
-    context.globalAlpha = 1;
-    context.shadowColor = "transparent";
-    context.globalCompositeOperation = "destination-out";
-    context.fill();
-    context.globalCompositeOperation = "source-over";
   }
+  // One group is the usual board, and its path is still the current one. Only a board that
+  // mixes opacities pays for a second path, of every silhouette.
+  if (groups.size > 1) {
+    context.beginPath();
+    for (const group of groups.values()) for (const element of group) silhouettePath(context, element, shapeLip(element));
+  }
+  context.globalAlpha = 1;
+  context.shadowColor = "transparent";
+  context.globalCompositeOperation = "destination-out";
+  context.fill();
+  context.globalCompositeOperation = "source-over";
   context.restore();
 }
 

@@ -154,6 +154,31 @@ describe("cast shadows", () => {
     expect(shadowFills(fills).map((fill) => fill.alpha).sort()).toEqual([.5, 1]);
   });
 
+  it("are all drawn before any is erased, so one opacity cannot cut its outline out of another's shadow", () => {
+    // Faint first, then opaque, then faint again: whatever order the opacities are met in, an
+    // erasure that came between two shadows would remove part of the one drawn before it.
+    const { fills } = draw([raised("rectangle", { id: "a", opacity: .5 }), raised("rectangle", { id: "b", x: 120, y: 40 }), raised("ellipse", { id: "c", x: 60, y: 20, opacity: .5 })]);
+    const steps = fills.filter((fill) => fill.shadowColor !== "transparent" || fill.composite === "destination-out").map((fill) => fill.composite === "destination-out" ? "erase" : "shadow");
+    expect(steps).toEqual(["shadow", "shadow", "erase"]);
+    expect(erasures(fills)[0]).toMatchObject({ shadowColor: "transparent", alpha: 1 });
+  });
+
+  it("are neither cast nor cut by a shape with no opacity", () => {
+    const alone = draw([raised("rectangle", { opacity: 0 })]).fills;
+    expect(shadowFills(alone)).toEqual([]);
+    expect(erasures(alone)).toEqual([]);
+    // Over another shape's shadow it draws nothing, so it must not put a hole in that shadow:
+    // the erasure is of the visible shape's outline alone, as it is when that shape is by itself.
+    const outlinesErased = (elements: Parameters<typeof draw>[0]) => {
+      const { context, fills } = draw(elements);
+      const erased = context.fill.mock.invocationCallOrder[fills.findIndex((fill) => fill.composite === "destination-out")];
+      return context.roundRect.mock.calls.filter((_, index) => context.roundRect.mock.invocationCallOrder[index] < erased);
+    };
+    const withUnseen = outlinesErased([raised("rectangle", { id: "seen" }), raised("rectangle", { id: "unseen", x: 20, y: 60, opacity: 0 })]);
+    expect(withUnseen).toHaveLength(1);
+    expect(withUnseen).toEqual(outlinesErased([raised("rectangle", { id: "seen" })]));
+  });
+
   it("skip shapes that are hidden, off screen, or have no body", () => {
     const { fills } = draw([raised("rectangle", { hidden: true }), raised("rectangle", { x: 5000 }), raised("rectangle", { fillColor: null })]);
     expect(shadowFills(fills)).toEqual([]);
