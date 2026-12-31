@@ -5,6 +5,7 @@ import { connectorPolyline, type ElementPreview } from "@/core/connectors/routin
 import { selectedConnectorPolylines } from "@/core/connectors/selection";
 import type { CanvasElement, Point } from "@/core/elements/types";
 import { renderScene } from "@/core/rendering/render-scene";
+import { testCanvasTheme } from "../helpers/canvas-theme";
 import { useBoardStore } from "@/stores/board-store";
 
 const A = { x: 0, y: 0, width: 100, height: 60 };
@@ -51,7 +52,7 @@ function drawnEdge(board: BoardDocument, elementPreview?: ElementPreview | null)
     stroke: vi.fn(() => { stroked.push(subpath); }),
     fill: vi.fn(() => { filled.push(subpath); }),
   } as unknown as CanvasRenderingContext2D;
-  renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], elementPreview, canvasSize: { width: 800, height: 600 }, draftShape: null });
+  renderScene({ context, board, viewport: { x: 0, y: 0, zoom: 1 }, elements: [], elementPreview, canvasSize: { width: 800, height: 600 }, draftShape: null, theme: testCanvasTheme });
   return { route: stroked[0], head: filled.find((path) => path.length === 3) ?? [] };
 }
 

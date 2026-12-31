@@ -19,6 +19,12 @@ export const CURATED_COLORS = [
   { name: "Plum", value: "#7b5f86" },
 ] as const;
 
+/**
+ * What the stroke control shows for a shape that takes the board theme's ink and so stores no
+ * stroke colour of its own. The theme's ink is the palette's Ink, so that is the chip it presses.
+ */
+export const THEME_STROKE_SWATCH: string = CURATED_COLORS[0].value;
+
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 export function normalizeHexColor(value: string): string | null {

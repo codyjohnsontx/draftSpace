@@ -11,7 +11,7 @@ import type { RectangleElement } from "@/core/elements/types";
 const rectangle = (id: string, overrides: Partial<RectangleElement> = {}): RectangleElement => ({
   id, type: "rectangle", nodeKind: "plain", layer: 0, label: "",
   x: 0, y: 0, width: 100, height: 80, rotation: 0, groupIds: [], locked: false,
-  hidden: false, opacity: 1, strokeColor: "#000", strokeWidth: 1, strokeStyle: "solid", fillColor: "#fff",
+  hidden: false, opacity: 1, strokeColor: "#000", strokeWidth: 1, strokeStyle: "solid", depth: 0, fillColor: "#fff",
   fillStyle: "solid", roughness: 0, cornerRadius: 0, boundTextId: null,
   createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", ...overrides,
 });
@@ -99,6 +99,20 @@ describe("hit testing", () => {
     expect(hitTestElements([ellipse], { x: 50, y: 40 }, 0)?.type).toBe("ellipse");
     expect(hitTestElements([diamond], { x: 125, y: 5 }, 0)).toBeNull();
     expect(hitTestElements([diamond], { x: 170, y: 40 }, 0)?.type).toBe("diamond");
+  });
+
+  it.each(["rectangle", "ellipse", "diamond"] as const)("takes a press on the visible lip of a raised %s, and none on a flat one", (type) => {
+    // An 8-unit lip under a 200x120 face at (260,180): the silhouette's lowest point is y=308.
+    const raised = createShape(type, { x: 260, y: 180, width: 200, height: 120 });
+    const flat = { ...raised, depth: 0 };
+    const lip = { x: 360, y: 305 };
+    expect(hitTestElements([raised], lip, 3)?.id).toBe(raised.id);
+    expect(hitTestElements([flat], lip, 3)).toBeNull();
+    expect(hitTestElements([raised], { x: 360, y: 309 }, 0)).toBeNull();
+    expect(hitTestElements([raised], { x: 360, y: 179 }, 0)).toBeNull();
+    // The sides are swept too: the face's widest point, one lip lower, and no wider.
+    expect(hitTestElements([raised], { x: 260, y: 248 }, 0)?.id).toBe(raised.id);
+    expect(hitTestElements([raised], { x: 259, y: 244 }, 0)).toBeNull();
   });
 
   it("uses full containment for marquee selection", () => {

@@ -1,5 +1,5 @@
 import type { BoardDocument } from "@/core/board/types";
-import type { CanvasElement, Connector, Point, PortSide } from "@/core/elements/types";
+import { shapeLip, type CanvasElement, type Connector, type Point, type PortSide } from "@/core/elements/types";
 import { portDirection, portPoint, resolveConnectorPorts } from "./ports";
 
 /** How far a connector travels perpendicular to a shape before it may bend. */
@@ -41,12 +41,14 @@ function simplify(points: Point[]): Point[] {
  * Routes a connector as an orthogonal elbow polyline in board coordinates:
  * port anchor, perpendicular stub, at most three axis-aligned bends, stub,
  * port anchor. Pure geometry — both the 2D canvas and the 3D space render
- * exactly this polyline, so the views cannot drift.
+ * exactly this polyline, so the views cannot drift. The one thing the 2D canvas
+ * adds is `lips`: the height of the edge each end is drawn standing on there,
+ * which moves that end's south anchor to the bottom of it (see `portY`).
  */
-export function routeConnector(fromBounds: { x: number; y: number; width: number; height: number }, toBounds: { x: number; y: number; width: number; height: number }, connector: Pick<Connector, "from" | "to">): Point[] {
+export function routeConnector(fromBounds: { x: number; y: number; width: number; height: number }, toBounds: { x: number; y: number; width: number; height: number }, connector: Pick<Connector, "from" | "to">, lips: { from: number; to: number } = { from: 0, to: 0 }): Point[] {
   const { fromPort, toPort } = resolveConnectorPorts(fromBounds, toBounds, connector);
-  const start = portPoint(fromBounds, fromPort);
-  const end = portPoint(toBounds, toPort);
+  const start = portPoint(fromBounds, fromPort, lips.from);
+  const end = portPoint(toBounds, toPort, lips.to);
   const exit = shift(start, fromPort, PORT_STUB);
   const entry = shift(end, toPort, PORT_STUB);
 
@@ -105,5 +107,5 @@ export function connectorPolyline(board: Pick<BoardDocument, "elements">, connec
   const from = at(connector.from.elementId);
   const to = at(connector.to.elementId);
   if (!from || !to || from.hidden || to.hidden) return null;
-  return routeConnector(from, to, connector);
+  return routeConnector(from, to, connector, { from: shapeLip(from), to: shapeLip(to) });
 }

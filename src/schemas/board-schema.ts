@@ -21,9 +21,12 @@ const baseShapeSchema = z.object({
   locked: z.boolean(),
   hidden: z.boolean(),
   opacity: z.number().min(0).max(1),
-  strokeColor: color,
+  // Null is "use the board theme's ink". Every stored outline is a literal, which still parses.
+  strokeColor: color.nullable(),
   strokeWidth: finite.positive(),
   strokeStyle: z.enum(["solid", "dashed", "dotted"]),
+  // Defaulted rather than versioned: every shape drawn before shapes had depth was flat.
+  depth: finite.min(0).max(64).default(0),
   fillColor: color.nullable(),
   fillStyle: z.enum(["solid", "hachure"]),
   roughness: z.number().min(0).max(2),

@@ -1,5 +1,5 @@
 import type { BoardDocument } from "./types";
-import { DEFAULT_CONNECTOR_ARROWS, type BaseShapeElement, type Bounds, type CanvasElement, type Connector, type ConnectorArrows, type ConnectorEndpoint, type ConnectorKind, type NodeKind, type RectangleElement, type ShapeType } from "@/core/elements/types";
+import { DEFAULT_CONNECTOR_ARROWS, DEFAULT_SHAPE_DEPTH, type BaseShapeElement, type Bounds, type CanvasElement, type Connector, type ConnectorArrows, type ConnectorEndpoint, type ConnectorKind, type NodeKind, type RectangleElement, type ShapeType } from "@/core/elements/types";
 import { newId } from "@/lib/ids/new-id";
 
 export const now = () => new Date().toISOString();
@@ -26,7 +26,7 @@ export function createBoard(name = "Untitled board"): BoardDocument {
     updatedAt: timestamp,
     stateId: newId(),
     viewport: { x: 0, y: 0, zoom: 1 },
-    preferences: { backgroundPattern: "dots", gridSize: 20, snapToGrid: false, restoreViewport: true },
+    preferences: { backgroundPattern: "grid", gridSize: 20, snapToGrid: false, restoreViewport: true },
     elementIds: [],
     elements: {},
     connectorIds: [],
@@ -42,8 +42,9 @@ export function createShape(type: ShapeType, bounds: Bounds, options: { nodeKind
   const shape: Omit<BaseShapeElement, "type"> = {
     id: newId(), nodeKind, layer: DEFAULT_LAYER_BY_KIND[nodeKind], label: options.label ?? "",
     ...bounds, rotation: 0, groupIds: [], locked: false,
-    hidden: false, opacity: 1, strokeColor: "#292724", strokeWidth: 2,
-    strokeStyle: "solid", fillColor: "#f4eadf", fillStyle: "solid", roughness: 0,
+    // A new shape is drawn in the board theme: 3pt of the theme's ink, standing on a solid lip.
+    hidden: false, opacity: 1, strokeColor: null, strokeWidth: 3,
+    strokeStyle: "solid", depth: DEFAULT_SHAPE_DEPTH, fillColor: "#f4eadf", fillStyle: "solid", roughness: 0,
     boundTextId: null, createdAt: timestamp, updatedAt: timestamp,
   };
   if (type === "rectangle") return { ...shape, type, cornerRadius: 10 };

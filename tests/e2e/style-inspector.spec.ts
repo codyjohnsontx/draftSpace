@@ -126,7 +126,7 @@ async function expectBarWithinBudget(bar: ReturnType<Page["locator"]>, where: st
  * a phone, on a window tall enough that the bar's height is not in question. The next six are the
  * sizes the palette disclosure is measured at further down, so the bar is known to be in order
  * under each of those measurements. The last two are the ones the bar used to lose controls at:
- * eight of its twenty-seven behind the top bar on a phone turned on its side, five on a short one.
+ * eight of its twenty-eight behind the top bar on a phone turned on its side, five on a short one.
  */
 const BAR_SIZES = [
   ...[1440, 1366, 1280, 1024, 375, 360].map((width) => ({ width, height: 720 })),
@@ -1057,7 +1057,7 @@ test("gives a docked edge's name the whole column", async ({ browserName, page }
  * rather than only stored.
  */
 async function inkNear(page: Page, x: number, y: number, towards: -1 | 1) {
-  return page.locator("canvas").evaluate((canvas: HTMLCanvasElement, at) => {
+  return page.getByTestId("scene-canvas").evaluate((canvas: HTMLCanvasElement, at) => {
     const context = canvas.getContext("2d");
     if (!context) return 0;
     const rect = canvas.getBoundingClientRect();
@@ -1069,7 +1069,7 @@ async function inkNear(page: Page, x: number, y: number, towards: -1 | 1) {
     const { data } = context.getImageData(left, top, Math.round(12 * scaleX), Math.round(40 * scaleY));
     let inky = 0;
     // The edge's default ink (#b85f3f), matched loosely enough to survive antialiasing but not to
-    // catch the paper it is drawn on or the grid dots printed under it.
+    // catch the paper the board sits on, which the canvas no longer paints at all.
     for (let index = 0; index < data.length; index += 4) {
       if (Math.abs(data[index] - 184) < 45 && Math.abs(data[index + 1] - 95) < 55 && Math.abs(data[index + 2] - 63) < 55) inky += 1;
     }

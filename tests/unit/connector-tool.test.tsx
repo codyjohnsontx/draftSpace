@@ -15,10 +15,21 @@ const viewport = { x: 0, y: 0, zoom: 1 };
 
 describe("connector anchors", () => {
   it("puts one anchor on the middle of each edge of the element's box", () => {
-    const element = rect(100, 100, 200, 80);
+    const element = { ...rect(100, 100, 200, 80), depth: 0 };
     expect(elementPorts(element).map(({ side, point }) => [side, point.x, point.y])).toEqual([
       ["n", 200, 100], ["e", 300, 140], ["s", 200, 180], ["w", 100, 140],
     ]);
+  });
+
+  it("moves the south anchor to the bottom of the lip a raised shape stands on", () => {
+    // The lip hangs below the box, so an edge from below has to stop at its bottom to be seen.
+    // The other three sides are on the silhouette already and do not move.
+    const element = { ...rect(100, 100, 200, 80), depth: 8 };
+    expect(elementPorts(element).map(({ side, point }) => [side, point.x, point.y])).toEqual([
+      ["n", 200, 100], ["e", 300, 140], ["s", 200, 188], ["w", 100, 140],
+    ]);
+    // An outline has no body to extrude, so it has no lip to clear.
+    expect(elementPorts({ ...element, fillColor: null }).find(({ side }) => side === "s")!.point.y).toBe(180);
   });
 
   it("treats every visible unlocked node as connectable", () => {
@@ -33,6 +44,12 @@ describe("what a connect gesture picks", () => {
     const element = rect(0, 0, 100, 60);
     expect(connectPick([element], { x: 100, y: 30 }, 1)).toEqual({ elementId: element.id, port: "e" });
     expect(connectPick([element], { x: 50, y: 30 }, 1)).toEqual({ elementId: element.id, port: "auto" });
+  });
+
+  it("takes the element from its lip, away from the south port", () => {
+    const element = createShape("rectangle", { x: 0, y: 0, width: 200, height: 120 });
+    expect(connectPick([element], { x: 40, y: 125 }, 2)).toEqual({ elementId: element.id, port: "auto" });
+    expect(connectPick([{ ...element, depth: 0 }], { x: 40, y: 125 }, 2)).toBeNull();
   });
 
   it("keeps the port reach a screen distance, so it does not grow as the canvas zooms out", () => {

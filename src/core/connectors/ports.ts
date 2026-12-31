@@ -5,12 +5,19 @@ export const PORT_SIDES: PortSide[] = ["n", "e", "s", "w"];
 /** The two coordinates of a port anchor, apart, so a hot scan can measure one without building a point. */
 export const portX = (bounds: Bounds, side: PortSide): number =>
   side === "w" ? bounds.x : side === "e" ? bounds.x + bounds.width : bounds.x + bounds.width / 2;
-export const portY = (bounds: Bounds, side: PortSide): number =>
-  side === "n" ? bounds.y : side === "s" ? bounds.y + bounds.height : bounds.y + bounds.height / 2;
+/**
+ * `lip` is the height of the solid edge a raised shape is drawn standing on in the 2D canvas.
+ * It hangs below the shape's box, so the south anchor moves to the bottom of it: an edge
+ * arriving from below meets the silhouette, where its arrowhead can be seen, rather than
+ * ending under the lip. The other three anchors are on the silhouette already. The 3D view
+ * draws real slabs and passes none.
+ */
+export const portY = (bounds: Bounds, side: PortSide, lip = 0): number =>
+  side === "n" ? bounds.y : side === "s" ? bounds.y + bounds.height + lip : bounds.y + bounds.height / 2;
 
 /** Anchor point of a port on a shape's axis-aligned bounds, in board coordinates. */
-export function portPoint(bounds: Bounds, side: PortSide): Point {
-  return { x: portX(bounds, side), y: portY(bounds, side) };
+export function portPoint(bounds: Bounds, side: PortSide, lip = 0): Point {
+  return { x: portX(bounds, side), y: portY(bounds, side, lip) };
 }
 
 /** Outward unit direction of a port. */

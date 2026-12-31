@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { Line2 } from "three/addons/lines/Line2.js";
 import type { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import type { CanvasElement, RectangleElement } from "@/core/elements/types";
+import { THEME_STROKE_SWATCH } from "@/features/inspector/style-values";
 import { createShapeMesh, SHAPE_MESH_DEFAULTS } from "@/features/scene3d/shape-mesh";
 
 function element(overrides: Omit<Partial<RectangleElement>, "type"> & { type?: CanvasElement["type"] } = {}): CanvasElement {
@@ -30,6 +33,14 @@ function element(overrides: Omit<Partial<RectangleElement>, "type"> & { type?: C
     updatedAt: "2026-07-23T00:00:00.000Z",
     ...overrides,
   } as CanvasElement;
+}
+
+/** The `--ink` token as `#rrggbb`, from the channels the stylesheet declares it with. */
+function inkToken() {
+  const css = readFileSync(path.resolve(__dirname, "../../src/app/globals.css"), "utf8");
+  const channels = /--ink-rgb:\s*(\d+)\s+(\d+)\s+(\d+)\s*;/.exec(css);
+  if (!channels) throw new Error("globals.css declares no --ink-rgb channels");
+  return `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function meshesOf(group: THREE.Group) {
@@ -76,6 +87,14 @@ describe("createShapeMesh", () => {
     const stroke = strokesOf(group!)[0].material as LineMaterial;
     expect(stroke.dashed).toBe(true);
     expect(stroke.opacity).toBeCloseTo(0.5);
+  });
+
+  it("draws a shape that stores no stroke colour in the theme's ink, and the inspector shows that ink", () => {
+    const group = createShapeMesh(element({ strokeColor: null, strokeWidth: 3 }));
+    const stroke = strokesOf(group!)[0].material as LineMaterial;
+    const ink = inkToken();
+    expect(`#${stroke.color.getHexString()}`).toBe(ink);
+    expect(THEME_STROKE_SWATCH.toLowerCase()).toBe(ink);
   });
 
   it("positions the group at the element center scaled to world units", () => {

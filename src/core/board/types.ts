@@ -17,6 +17,11 @@ export type BoardDocument = {
   stateId: string;
   viewport: Viewport;
   preferences: {
+    /**
+     * Whether a drag shows the guide: "none" is off, anything else is on. The ground itself is
+     * paper and is not the board's to choose; "dots" is what boards stored before the stipple
+     * was removed carry, and it reads the same as "grid".
+     */
     backgroundPattern: "dots" | "grid" | "none";
     gridSize: number;
     snapToGrid: boolean;
