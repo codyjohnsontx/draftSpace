@@ -85,11 +85,12 @@ const SHADOW_DROP = 10;
 const SHADOW_BLUR = 22;
 
 /**
- * The shadows raised shapes cast on the paper, as one pass under everything else. Every
- * silhouette in view goes into a single path that is filled once with a shadow, so the blur is
- * paid for once a frame rather than once a shape. The fill that cast it is then erased by
- * filling the same path again: the canvas is transparent over a CSS ground, so erasing leaves
- * exactly the shadow, and nothing dark is left behind a shape that is itself translucent.
+ * The shadows raised shapes cast on the paper, as one pass under everything else. The
+ * silhouettes in view that share an opacity go into a single path that is filled once with a
+ * shadow, so the blur is paid for once an opacity rather than once a shape. The fills that cast
+ * the shadows are then erased by filling the silhouettes again: the canvas is transparent over
+ * a CSS ground, so erasing leaves exactly the shadow, and nothing dark is left behind a shape
+ * that is itself translucent.
  * Shapes are grouped by opacity so a faint shape casts a faint shadow, and a shape with no
  * opacity at all takes no part. Every group's shadow is drawn before anything is erased, and
  * the erasing is one fill of every silhouette: erasing group by group would let a later group
