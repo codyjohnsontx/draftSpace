@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ViewportControls } from "@/components/controls/viewport-controls";
 import { createBoard, createRectangle } from "@/core/board/factory";
-import { CANVAS_THEME_TOKENS } from "@/core/rendering/canvas-theme";
 import { drawGuide, guideStep, GUIDE_UNIT } from "@/core/rendering/guide";
 import { renderScene } from "@/core/rendering/render-scene";
 import { readCanvasTheme } from "@/lib/browser/read-canvas-theme";
@@ -38,10 +37,23 @@ describe("the canvas ground", () => {
 
   it("reads every theme colour from a custom property", () => {
     const root = document.createElement("div");
-    for (const [key, token] of Object.entries(CANVAS_THEME_TOKENS)) root.style.setProperty(token, ` value-of-${key} `);
+    root.style.setProperty("--ink", " rgb(1 0 0) ");
+    root.style.setProperty("--muted", " rgb(2 0 0) ");
+    root.style.setProperty("--accent-soft", " rgb(3 0 0) ");
+    root.style.setProperty("--accent", " rgb(4 0 0) ");
+    root.style.setProperty("--guide-line", " rgb(5 0 0) ");
+    root.style.setProperty("--shape-lip-shade", " rgb(6 0 0) ");
+    root.style.setProperty("--shape-shadow", " rgb(7 0 0) ");
     document.body.append(root);
-    const theme = readCanvasTheme(root);
-    for (const key of Object.keys(CANVAS_THEME_TOKENS)) expect(theme[key as keyof typeof theme]).toBe(`value-of-${key}`);
+    expect(readCanvasTheme(root)).toEqual({
+      ink: "rgb(1 0 0)",
+      mutedInk: "rgb(2 0 0)",
+      draftFill: "rgb(3 0 0)",
+      draftStroke: "rgb(4 0 0)",
+      guide: "rgb(5 0 0)",
+      lipShade: "rgb(6 0 0)",
+      shadow: "rgb(7 0 0)",
+    });
     root.remove();
   });
 });
