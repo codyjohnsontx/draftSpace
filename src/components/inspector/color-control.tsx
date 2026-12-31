@@ -67,8 +67,8 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
       setRoom(Math.max(0, Math.round(trigger.getBoundingClientRect().top - gap() - ceiling() - chrome)));
     };
     // The bar's own scroll moves the trigger, and so does anything that reflows its groups. The
-    // panel goes with it until the trigger is out of the port, which leaves nothing on screen to
-    // hang a panel from.
+    // panel goes with it, and closes here once the trigger is out of the port, which leaves nothing
+    // on screen to hang a panel from. The effect below can close it sooner.
     const follow = () => {
       const held = wrap.getBoundingClientRect(), shown = port.getBoundingClientRect();
       if (held.bottom <= shown.top || held.top >= shown.bottom) setOpen(false); else fit();
