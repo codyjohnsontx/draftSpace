@@ -183,6 +183,15 @@ describe("cast shadows", () => {
     const { fills } = draw([raised("rectangle", { hidden: true }), raised("rectangle", { x: 5000 }), raised("rectangle", { fillColor: null })]);
     expect(shadowFills(fills)).toEqual([]);
   });
+
+  it("are cast by a shape whose face is above the view while its lip reaches into it", () => {
+    // The face ends 40 units above the top edge, past the 32 the shadow can reach, and the
+    // 64-unit lip below it ends 24 units inside the view.
+    const lipInView = raised("rectangle", { y: -240, height: 200, depth: 64 });
+    expect(shadowFills(draw([lipInView]).fills)).toHaveLength(1);
+    // The same shape further up, lip and shadow both short of the view, casts nothing.
+    expect(shadowFills(draw([{ ...lipInView, y: -400 }]).fills)).toEqual([]);
+  });
 });
 
 describe("an edge meeting a raised shape", () => {

@@ -101,7 +101,11 @@ function drawCastShadows(context: CanvasRenderingContext2D, elements: readonly C
   const visible = worldViewportBounds(viewport, canvasSize, reach * viewport.zoom);
   let groups: Map<number, CanvasElement[]> | null = null;
   for (const element of elements) {
-    if (element.hidden || element.opacity <= 0 || !shapeLip(element) || !intersectsBounds(element, visible)) continue;
+    if (element.hidden || element.opacity <= 0) continue;
+    // What casts the shadow is the silhouette, a lip taller than the face, so that is what is
+    // tested: a tall lip can reach into view below a face that is still above it.
+    const lip = shapeLip(element);
+    if (!lip || !intersectsBounds({ x: element.x, y: element.y, width: element.width, height: element.height + lip }, visible)) continue;
     groups ??= new Map();
     const group = groups.get(element.opacity);
     if (group) group.push(element); else groups.set(element.opacity, [element]);
