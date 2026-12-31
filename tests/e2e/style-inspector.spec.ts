@@ -126,7 +126,7 @@ async function expectBarWithinBudget(bar: ReturnType<Page["locator"]>, where: st
  * a phone, on a window tall enough that the bar's height is not in question. The next six are the
  * sizes the palette disclosure is measured at further down, so the bar is known to be in order
  * under each of those measurements. The last two are the ones the bar used to lose controls at:
- * eight of its twenty-seven behind the top bar on a phone turned on its side, five on a short one.
+ * eight of its twenty-eight behind the top bar on a phone turned on its side, five on a short one.
  */
 const BAR_SIZES = [
   ...[1440, 1366, 1280, 1024, 375, 360].map((width) => ({ width, height: 720 })),

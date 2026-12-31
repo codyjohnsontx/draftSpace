@@ -390,8 +390,8 @@ b, strong { font-weight: var(--weight-bold); }
 .style-inspector.floating .text-group { inline-size: 160px; }
 .style-inspector.floating .segmented-control { flex-wrap: wrap; }
 /* Five widths in one row on the narrowest line the bar gives a group, about 175px at 360px: at the
-   32px the sidebar uses they wrap to a second row, and that row is what pushes the top of the bar
-   under the top bar on a 640px-tall phone. */
+   32px the sidebar uses they wrap to a second row, and on a 720px-tall phone that row is what
+   makes the bar scroll its groups - 521px of them in a port held to 512px, against 489px in one row. */
 .style-inspector.floating .segmented-control button { min-width: 28px; }
 .label-input {
   width: 100%; height: 32px; padding: 0 var(--space-2); color: var(--ink);
