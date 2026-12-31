@@ -97,6 +97,29 @@ function ColorOverflow({ label, swatches, eyedropper, renderSwatch }: {
     };
   }, [open, trigger, swatches.length]);
 
+  // Following its trigger up the port takes the panel under the top bar while the trigger is still
+  // in the port, and the one row its grid is always given is what goes: hit-testable there,
+  // painted over, and a press aimed at a chip lands on the top bar. So a panel whose chips were
+  // clear of the top bar closes once the middle of that row is behind it, as it does once its
+  // trigger is out of the port. It is read after the panel's new place has landed, off offsets
+  // that the opening transform cannot skew - and offsets are whole pixels, as is the one a press
+  // is aimed at, so a whole pixel of clearance is what counts as clear. A panel whose chips never
+  // were clear, in a window under the one-row floor, stays as it opened rather than shutting the
+  // moment it appears. Focus that was inside the panel goes back to the trigger, without the
+  // scroll a focus would otherwise cost: the port is in the middle of one, and it goes on.
+  const clear = useRef(false);
+  useLayoutEffect(() => {
+    const popover = popoverRef.current, grid = gridRef.current, bar = popover?.offsetParent;
+    if (!open) clear.current = false;
+    if (!open || !popover || !grid || !bar || room === null || !hung) return;
+    const row = bar.getBoundingClientRect().top + bar.clientTop + popover.offsetTop + grid.offsetTop
+      + parseFloat(getComputedStyle(grid).paddingTop) + ((grid.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0) / 2;
+    if (Math.floor(row) > Math.ceil(document.querySelector(".top-bar")?.getBoundingClientRect().bottom ?? 0)) { clear.current = true; return; }
+    if (!clear.current) return;
+    if (popover.contains(document.activeElement)) trigger?.focus({ preventScroll: true });
+    setOpen(false);
+  }, [open, room, hung, trigger]);
+
   // Whether that room was enough, re-read after the clamp lands and on every scroll: an edge that
   // still says "there is more" once the user has reached the end is the same lie the other way up.
   useLayoutEffect(() => {

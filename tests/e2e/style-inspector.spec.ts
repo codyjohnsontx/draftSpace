@@ -772,6 +772,72 @@ test("keeps an open palette on its trigger while the bar scrolls, or closes it",
   expect((await readDisclosure(fill)).unreachable, "every fill chip reachable").toEqual([]);
 });
 
+// The panel goes where its trigger goes, and the trigger is still inside the port when the one row
+// of chips above it has gone behind the top bar: on screen as far as the DOM can tell, and
+// answering a press with the top bar. So a scroll with the panel open is taken two pixels at a
+// time, and at every stop the panel has either closed or still has every chip where a press
+// reaches it. 360x600 is where the fill trigger has the most scroll above it; on 640x360 it is in
+// the bar's first row, 46px under the top bar, and its chips are eight pixels from going. Closing
+// this way is not a press somewhere else, so it may not cost the keyboard its place: focus left on
+// the trigger stays there, focus that was on a chip goes back to it, and the scroll that closed
+// the panel goes on.
+for (const { width, height } of [{ width: 360, height: 600 }, { width: 640, height: 360 }]) {
+  test(`closes an open ${width}x${height} palette before the bar's scroll takes its chips behind the top bar`, async ({ browserName, page }) => {
+    test.skip(browserName !== "chromium", "One engine is enough for a height budget.");
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+    await page.keyboard.press("r");
+    await page.mouse.move(120, 150); await page.mouse.down(); await page.mouse.move(240, 240, { steps: 5 }); await page.mouse.up();
+    const bar = page.getByRole("toolbar", { name: "Style inspector" });
+    await expect(bar).toBeVisible();
+    const port = bar.locator(".inspector-controls");
+    const disclose = page.getByRole("button", { name: "More fill colors" });
+    const fill = page.getByRole("group", { name: "More fill colors" });
+    const end = await rewindBar(bar);
+    expect(end, "groups the port is keeping back").toBeGreaterThan(1);
+    // Closed, or open and on its trigger. "moving" is a scroll the panel has not caught up with yet.
+    const panel = () => page.evaluate(() => {
+      const opened = document.querySelector('[role="group"][aria-label="More fill colors"]');
+      if (!opened) return "closed";
+      const held = document.querySelector('button[aria-label="More fill colors"]')!.getBoundingClientRect();
+      return Math.round(held.top - opened.getBoundingClientRect().bottom) === 8 ? "open" : "moving";
+    });
+
+    for (const focus of ["trigger", "chip"] as const) {
+      const where = `focus on the ${focus}`;
+      await rewindBar(bar);
+      await disclose.click();
+      await page.mouse.move(4, height / 2);
+      await expect(fill, where).toBeVisible();
+      // The panel eases in over 140ms, moving as it does, and a box read part-way is not its place.
+      await fill.evaluate((opened) => Promise.all(opened.getAnimations().map((animation) => animation.finished)));
+      if (focus === "chip") await fill.getByRole("button").first().evaluate((chip) => (chip as HTMLElement).focus({ preventScroll: true }));
+      else await expect(disclose, `${where}: where a press on it leaves the focus`).toBeFocused();
+
+      let closedAt = 0;
+      for (let top = 2; top <= end && closedAt === 0; top += 2) {
+        await port.evaluate((element, to) => { element.scrollTop = to; }, top);
+        await expect.poll(panel, { message: `${where}: the panel after ${top}px of scroll` }).not.toBe("moving");
+        if (await fill.count() === 0) closedAt = top;
+        else expect((await readDisclosure(fill)).unreachable, `${where}: chips a press cannot reach, the panel open after ${top}px of scroll`).toEqual([]);
+      }
+      expect(closedAt, `${where}: the scroll at which the panel closed`).toBeGreaterThan(0);
+      // Closed for its chips and not for its trigger, which is still in the port.
+      expect(await disclose.evaluate((button) => {
+        const box = button.getBoundingClientRect(), shown = button.closest(".inspector-controls")!.getBoundingClientRect();
+        return box.bottom > shown.top && box.top < shown.bottom;
+      }), `${where}: the trigger still in the port when the panel closed`).toBe(true);
+      await expect(disclose, `${where}: the trigger says the panel is closed`).toHaveAttribute("aria-expanded", "false");
+      await expect(disclose, `${where}: the focus once the panel has closed`).toBeFocused();
+      expect(await port.evaluate((element) => element.scrollTop), `${where}: the scroll is where it had got to`).toBe(closedAt);
+      expect(await port.evaluate((element, to) => { element.scrollTop = to; return element.scrollTop; }, closedAt + 2), `${where}: and it goes on`).toBe(closedAt + 2);
+      // Closing it this way drops nothing else: the bar and the selection it belongs to are still here.
+      await expect(bar).toBeVisible();
+    }
+  });
+}
+
 // A phone on its side with the browser's own chrome showing. The port is one row tall there, and the
 // room the stroke panel would like above its trigger is more than the port has below it, so the
 // scroll handed back on open must stop while the trigger is still in the port.
