@@ -4,6 +4,7 @@ import { useCallback, useMemo, type KeyboardEvent } from "react";
 import type { CanvasElement, Connector, ShapeStylePatch } from "@/core/elements/types";
 import { ColorControl } from "./color-control";
 import { ConnectorControls } from "./connector-controls";
+import { InspectorControls } from "./inspector-controls";
 import { InspectorModeControls } from "./inspector-mode-controls";
 import { applyConnectorPreview, applyStylePreview, sharedValue, visibleRecentColors, type SharedValue } from "@/features/inspector/style-values";
 import { useBoardStore } from "@/stores/board-store";
@@ -95,7 +96,7 @@ export function StyleInspector() {
       <InspectorModeControls mode={preferences.mode} onSelect={selectMode} />
     </div>
     {selectedConnectors.length ? <ConnectorControls connectors={displayedConnectors} recentColors={recentColors} compact={compact} />
-      : !selected.length ? <div className="inspector-empty"><strong>Select a shape or a connector</strong><p>Select a shape or a connector to edit its style.</p></div> : <div className="inspector-controls">
+      : !selected.length ? <div className="inspector-empty"><strong>Select a shape or a connector</strong><p>Select a shape or a connector to edit its style.</p></div> : <InspectorControls floating={compact}>
       <ColorControl label="Fill" value={fill} allowNone recentColors={recentColors} compact={compact} onSelect={(color) => applyStyle({ fillColor: color }, color ?? undefined)} onPreview={(color) => previewStyle({ fillColor: color })} onCommit={(color) => finishPreview(color)} onCancel={cancelPreview} />
       <ColorControl label="Stroke" value={stroke} recentColors={recentColors} compact={compact} onSelect={(color) => color && applyStyle({ strokeColor: color }, color)} onPreview={(color) => previewStyle({ strokeColor: color })} onCommit={(color) => finishPreview(color)} onCancel={cancelPreview} />
       <fieldset className="inspector-group compact-group"><legend>Width{strokeWidth.kind === "mixed" && <span className="mixed-value">Mixed</span>}</legend><div className="segmented-control">
@@ -106,6 +107,6 @@ export function StyleInspector() {
       </div></fieldset>
       <fieldset className="inspector-group range-group"><legend>Opacity{opacity.kind === "mixed" && <span className="mixed-value">Mixed</span>}<output>{opacityPercent}%</output></legend><input type="range" min="10" max="100" step="1" value={Math.max(10, opacityPercent)} aria-label="Opacity" aria-valuetext={opacity.kind === "mixed" ? `Mixed, representative ${opacityPercent}%` : `${opacityPercent}%`} onChange={(event) => previewStyle({ opacity: Number(event.currentTarget.value) / 100 })} {...continuousHandlers()} /></fieldset>
       {rectangles.length > 0 && <fieldset className="inspector-group range-group"><legend>Corners{rectangles.length !== displayed.length && <small>Rectangles only</small>}{cornerRadius.kind === "mixed" && <span className="mixed-value">Mixed</span>}<output>{cornerValue}</output></legend><input type="range" min="0" max="100" step="1" value={cornerValue} aria-label="Corner radius" aria-valuetext={cornerRadius.kind === "mixed" ? `Mixed, representative ${cornerValue}` : `${cornerValue}`} onChange={(event) => previewStyle({ cornerRadius: Number(event.currentTarget.value) })} {...continuousHandlers()} /></fieldset>}
-    </div>}
+    </InspectorControls>}
   </aside>;
 }

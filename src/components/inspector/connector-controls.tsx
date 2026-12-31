@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, type KeyboardEvent } from "react";
 import { CONNECTOR_LABEL_MAX_LENGTH, type Connector, type ConnectorArrows, type ConnectorKind, type ConnectorMutablePatch } from "@/core/elements/types";
 import { ColorControl } from "./color-control";
+import { InspectorControls } from "./inspector-controls";
 import { sharedValue } from "@/features/inspector/style-values";
 import { useBoardStore } from "@/stores/board-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -81,7 +82,7 @@ export function ConnectorControls({ connectors, recentColors, compact }: { conne
     useBoardStore.getState().updateConnectors([sole.id], { label }, "Rename connector", "rename");
   }, [sole]);
 
-  return <div className="inspector-controls">
+  return <InspectorControls floating={compact}>
     <ColorControl label="Stroke" value={stroke} recentColors={recentColors} compact={compact} onSelect={(color) => color && applyStyle({ strokeColor: color }, color)} onPreview={(color) => previewStyle({ strokeColor: color })} onCommit={(color) => finishPreview(color)} onCancel={cancelPreview} />
     <fieldset className="inspector-group compact-group"><legend>Width{strokeWidth.kind === "mixed" && <span className="mixed-value">Mixed</span>}</legend><div className="segmented-control">
       {[1, 2, 4, 8].map((width) => <button key={width} type="button" aria-label={`Set connector width to ${width}`} aria-pressed={strokeWidth.kind === "value" && strokeWidth.value === width} onClick={() => applyStyle({ strokeWidth: width })}>{width}</button>)}
@@ -114,5 +115,5 @@ export function ConnectorControls({ connectors, recentColors, compact }: { conne
         }}
       />
     </fieldset>}
-  </div>;
+  </InspectorControls>;
 }
