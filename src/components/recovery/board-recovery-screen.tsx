@@ -15,7 +15,6 @@ export function BoardRecoveryScreen({ recovery, controller }: { recovery: Recove
     <div className="recovery-brand"><span className="brand-mark" aria-hidden="true"><i /><i /></span><strong>Draftspace</strong></div>
     <section className="recovery-content">
       <span className="recovery-icon" aria-hidden="true"><FileWarning size={24} /></span>
-      <p className="eyebrow">Local board recovery</p>
       <h1 id="recovery-title">We couldn’t open this board</h1>
       <p className="recovery-lede">The original local record has not been changed.</p>
       <div className="recovery-reason">

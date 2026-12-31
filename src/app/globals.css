@@ -326,9 +326,6 @@ button { color: inherit; }
 .recovery-brand { position: absolute; top: var(--space-6); left: var(--space-6); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: -.025em; }
 .recovery-content { width: min(100%, 560px); animation: recovery-in .35s var(--ease) both; }
 .recovery-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--space-6); color: var(--accent-deep); background: var(--accent-soft); border-radius: var(--radius-md); }
-/* Sentence case at the UI base size - this was 9px uppercase letter-spaced mono, declared
-   twice at two different weights, so the app had two eyebrows that could not agree. */
-.eyebrow { display: inline-flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); color: var(--accent-deep); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .recovery-content h1 { margin: 0; font-size: var(--text-display); font-weight: var(--weight-bold); line-height: 1.02; letter-spacing: -.05em; }
 .recovery-lede { margin: var(--space-4) 0 var(--space-6); color: var(--muted); font-size: var(--text-md); }
 .recovery-reason { padding: var(--space-4) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }.recovery-reason > strong { font-size: var(--text-md); font-weight: var(--weight-medium); }.recovery-reason p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }.recovery-reason ul { margin: var(--space-3) 0 0; padding-left: var(--space-4); color: var(--muted); font-family: var(--font-mono), monospace; font-size: var(--text-sm); line-height: 1.6; }
@@ -393,7 +390,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
 
 .collaboration-backdrop { position: fixed; z-index: var(--z-dialog); inset: 0; display: grid; place-items: start center; padding: var(--under-bar) var(--space-4) var(--space-6); background: rgb(var(--ink-rgb) / .22); backdrop-filter: blur(4px); animation: collaboration-fade .16s ease both; }
 .share-room-dialog { width: min(460px, calc(100vw - var(--space-6) * 2)); max-height: calc(100svh - var(--under-bar) - var(--space-6)); padding: var(--space-6); overflow-y: auto; color: var(--ink); border: 0; border-radius: var(--radius-lg); background: var(--paper-raised); box-shadow: var(--elevation-3); animation: room-in .2s var(--ease) both; }
-.share-room-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.share-room-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .share-room-dialog h2, .join-room-panel h1 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: -.035em; }
 .room-intro, .join-room-panel > p { margin: var(--space-4) 0; color: var(--muted); font-size: var(--text-md); line-height: 1.55; }
 .collaboration-field { display: grid; gap: var(--space-2); margin: var(--space-4) 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); }
@@ -409,8 +406,8 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
 .invite-code-block { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-1) var(--space-3); margin: var(--space-4) 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--wash); }
 .invite-code-block > span { color: var(--muted); font-size: var(--text-sm); }.invite-code-block > strong { grid-row: 2; font-family: var(--font-mono), monospace; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: .12em; }
 .invite-code-block > button { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-raised); cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-medium); }
-/* Sentence case at the UI base size - this was the third 9px uppercase mono micro-label. */
-.room-section-heading { display: flex; justify-content: space-between; margin: var(--space-4) 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.room-section-heading { display: flex; align-items: baseline; justify-content: space-between; margin: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.room-section-heading h3 { margin: 0; font-size: inherit; font-weight: inherit; }.room-section-heading small { color: var(--muted); }
 .participant-row, .join-request { display: flex; align-items: center; min-height: 48px; gap: var(--space-3); padding: var(--space-2) var(--space-1); border-top: 1px solid rgb(var(--ink-rgb) / .08); }
 .participant-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: var(--radius-sm); box-shadow: 0 0 0 3px var(--wash); }
 .participant-row > div, .join-request > div { display: grid; gap: 2px; min-width: 0; margin-right: auto; }.participant-row strong, .join-request strong { font-size: var(--text-sm); font-weight: var(--weight-medium); }.participant-row small, .join-request small { color: var(--muted); font-size: var(--text-xs); }
@@ -428,7 +425,7 @@ kbd { display: inline-grid; min-width: 22px; height: 22px; place-items: center; 
 .join-room-page::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 44%, rgb(var(--canvas-rgb) / .1) 0, var(--canvas) 62%); }
 .join-brand { position: fixed; z-index: 1; left: var(--space-6); top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: -.02em; }
 .join-room-panel { position: relative; z-index: 1; width: min(420px, calc(100vw - var(--space-6) * 2)); padding: var(--space-6); border: 0; border-radius: var(--radius-lg); background: var(--paper-raised); box-shadow: var(--elevation-3); backdrop-filter: var(--blur); animation: room-in .35s var(--ease) both; }
-.join-room-panel h1 { margin-top: var(--space-2); font-size: var(--text-xl); }.join-room-panel footer { display: flex; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); color: var(--muted); font-size: var(--text-xs); }.join-room-panel footer span { display: flex; align-items: center; gap: var(--space-1); }
+.join-room-panel h1 { font-size: var(--text-xl); }.join-room-panel footer { display: flex; justify-content: center; gap: var(--space-4); margin-top: var(--space-4); color: var(--muted); font-size: var(--text-xs); }.join-room-panel footer span { display: flex; align-items: center; gap: var(--space-1); }
 
 @keyframes settle-in { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes rail-in { from { opacity: 0; transform: translate(-50%, 10px) scale(.96); } }
