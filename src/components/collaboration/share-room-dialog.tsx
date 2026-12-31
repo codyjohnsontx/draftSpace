@@ -47,7 +47,7 @@ export function ShareRoomDialog({ onClose, returnFocusRef }: { onClose: () => vo
   // descendant, so a backdrop left inside it covers the bar instead of the window.
   return createPortal(<div className="collaboration-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="share-room-dialog" role="dialog" aria-modal="true" aria-labelledby="share-room-title" tabIndex={-1}>
-      <header><div><span className="eyebrow">Live collaboration</span><h2 id="share-room-title">{live ? "Room is open" : "Share this board"}</h2></div><button ref={closeButtonRef} type="button" className="icon-button" aria-label="Close share dialog" onClick={onClose}><X size={17} /></button></header>
+      <header><h2 id="share-room-title">{live ? "Room is open" : "Share this board"}</h2><button ref={closeButtonRef} type="button" className="icon-button" aria-label="Close share dialog" onClick={onClose}><X size={17} /></button></header>
       {!live && collaboration.status !== "creating" ? <>
         <p className="room-intro">Invite up to three people to point, edit, and work through the same board with you.</p>
         <label className="collaboration-field"><span>Your display name</span><input value={name} maxLength={40} autoFocus onChange={(event) => setName(event.currentTarget.value)} placeholder="How others will see you" /></label>
@@ -62,7 +62,7 @@ export function ShareRoomDialog({ onClose, returnFocusRef }: { onClose: () => vo
           <button type="button" title="Admit as editor" className="request-editor" onClick={() => collaborationController.admit(participant.participantId, "editor")}><MousePointer2 size={15} /></button>
           <button type="button" title="Reject request" onClick={() => collaborationController.reject(participant.participantId)}><X size={15} /></button>
         </div>)}
-        <div className="room-section-heading"><span>In this room</span><small>{Object.keys(collaboration.participants).length + 1}/4</small></div>
+        <div className="room-section-heading"><h3>In this room</h3><small>{Object.keys(collaboration.participants).length + 1}/4</small></div>
         <div className="participant-row self"><span className="participant-dot" style={{ background: collaboration.self?.color }} /><div><strong>{collaboration.self?.displayName}</strong><small>Host · this device</small></div></div>
         {Object.values(collaboration.participants).map((participant) => <div className="participant-row" key={participant.participantId}>
           <span className="participant-dot" style={{ background: participant.color }} /><div><strong>{participant.displayName}</strong><small>{participant.role === "editor" ? "Can edit" : "Viewing"}</small></div>

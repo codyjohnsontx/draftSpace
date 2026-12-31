@@ -30,4 +30,17 @@ describe("share room dialog", () => {
     expect(screen.queryByRole("dialog", { name: "Share this board" })).not.toBeInTheDocument();
     await waitFor(() => expect(opener).toHaveFocus());
   });
+
+  it("opens on its heading, with no text before it", () => {
+    render(<DialogHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Share board" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Share this board" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Share this board" });
+    const walker = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+    let first = walker.nextNode();
+    while (first && !first.textContent?.trim()) first = walker.nextNode();
+    expect(first?.textContent).toBe("Share this board");
+    expect(heading).toContainElement(first?.parentElement ?? null);
+  });
 });

@@ -74,13 +74,9 @@ html.landing-scroll body { height: auto; overflow: visible; }
   letter-spacing: -.035em; font-weight: 620;
 }
 .landing-copy p { margin: 0; font-size: clamp(15px, 1.35vw, 17.5px); line-height: 1.6; color: var(--muted); }
+.landing-copy p + p { margin-top: 14px; }
 .landing-copy--hero p { margin-inline: auto; max-width: 520px; }
 .landing-copy--cta p { margin-inline: auto; }
-
-.landing-eyebrow {
-  display: block; margin-bottom: 14px; color: var(--accent);
-  font: 560 11.5px var(--font-mono), monospace; text-transform: uppercase; letter-spacing: .16em;
-}
 
 .landing-scroll-hint {
   display: inline-block; margin-top: 44px; color: var(--muted);
