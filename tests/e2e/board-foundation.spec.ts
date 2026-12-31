@@ -160,6 +160,31 @@ test("explains every toolbar control consistently", async ({ page }, testInfo) =
   await page.screenshot({ path: testInfo.outputPath("tooltips-mobile-edge.png") });
 });
 
+// The menu opens directly under the button that opens it, which is where that button's tooltip
+// is drawn - and the pointer is still on the button, so the tooltip's hover rule still applies.
+// The rule that hides it has the same specificity and wins only by coming later in the
+// stylesheet, so nothing but a browser applying the real cascade can tell which one won.
+test("hides a menu button's tooltip while its menu is open", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Inspector layout" });
+  const tooltip = page.getByRole("tooltip", { includeHidden: true }).filter({ hasText: "Choose floating, right sidebar, or hidden" });
+  const rendered = () => tooltip.evaluate((element) => ({ opacity: getComputedStyle(element).opacity, visibility: getComputedStyle(element).visibility }));
+
+  await trigger.hover();
+  expect(await rendered()).toEqual({ opacity: "1", visibility: "visible" });
+
+  await trigger.click();
+  await expect(page.getByRole("menu", { name: "Inspector layout" })).toBeVisible();
+  // Hovered and focused both - everything that shows a tooltip is still true of this one.
+  expect(await trigger.evaluate((button) => button.matches(":hover") && button === document.activeElement)).toBe(true);
+  expect(await rendered()).toEqual({ opacity: "0", visibility: "hidden" });
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Inspector layout" })).toBeHidden();
+  expect(await rendered()).toEqual({ opacity: "1", visibility: "visible" });
+});
+
 test("creates, moves, undoes, and restores a rectangle", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByRole("main", { name: "Draftspace infinite canvas" })).toBeVisible();
