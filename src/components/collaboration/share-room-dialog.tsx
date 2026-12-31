@@ -2,6 +2,7 @@
 
 import { Check, Copy, Eye, MousePointer2, Radio, UserMinus, Users, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { collaborationController } from "@/features/collaboration/collaboration-controller";
 import { loadParticipantProfile, saveParticipantProfile } from "@/features/collaboration/participant-profile";
 import { useCollaborationStore } from "@/stores/collaboration-store";
@@ -41,7 +42,10 @@ export function ShareRoomDialog({ onClose, returnFocusRef }: { onClose: () => vo
     if (!link) return;
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* The visible code remains available to copy manually. */ }
   };
-  return <div className="collaboration-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  // Rendered into the body, not where it is opened from. The top bar that opens it has a backdrop
+  // filter and is a size container, and either one makes it the containing block for a fixed
+  // descendant, so a backdrop left inside it covers the bar instead of the window.
+  return createPortal(<div className="collaboration-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="share-room-dialog" role="dialog" aria-modal="true" aria-labelledby="share-room-title" tabIndex={-1}>
       <header><div><span className="eyebrow">Live collaboration</span><h2 id="share-room-title">{live ? "Room is open" : "Share this board"}</h2></div><button ref={closeButtonRef} type="button" className="icon-button" aria-label="Close share dialog" onClick={onClose}><X size={17} /></button></header>
       {!live && collaboration.status !== "creating" ? <>
@@ -68,5 +72,5 @@ export function ShareRoomDialog({ onClose, returnFocusRef }: { onClose: () => vo
         <div className="room-footer-actions"><button type="button" className={collaboration.presenting ? "presenting" : ""} onClick={() => collaborationController.setPresenting(!collaboration.presenting)}><Users size={16} />{collaboration.presenting ? "Stop presenting" : "Present viewport"}</button><button type="button" className="end-room" onClick={() => { collaborationController.endRoom(); onClose(); }}>End room</button></div>
       </>}
     </section>
-  </div>;
+  </div>, document.body);
 }
